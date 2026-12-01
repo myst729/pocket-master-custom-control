@@ -11,10 +11,14 @@
 // 对外暴露与旧版 window.midiConfig 完全一致的接口，UI 层无需改动。
 // 包一层 IIFE，避免与其他以 <script> 方式共存的模块发生顶层名字冲突。
 (function () {
-  const OPEN_SETTLE_MS = 300; // 打开端口后静默期，避开 DTR/RTS 抖动
-  const AUTO_OPEN_SETTLE_MS = 200;
-  const AUTO_PING_MS = 1200; // 单端口探测超时
+  // ESP32-C3 原生 USB CDC 在主机打开端口（DTR/RTS 变化）时可能重启，留出稳定时间
+  const OPEN_SETTLE_MS = 900;
+  const PING_TIMEOUT_MS = 1500; // 单条 ping 等待响应的超时
+  const PING_ATTEMPTS = 2; // 一次探测最多 ping 几次，避开刚开 ports 的启动窗口
+  const PING_RETRY_MS = 250;
+  const PROBE_BUDGET_MS = 4800; // 单次探测（含打开端口 + 重试）的总预算
   const HEARTBEAT_MS = 2000; // 已连接后每隔多久 ping 一次
+  const HEARTBEAT_TIMEOUT_MS = 1200;
   const HEARTBEAT_MAX_FAILS = 2; // 心跳连续失败几次判定为已断开
   const REQUEST_TIMEOUT_MS = 1500; // 单条命令等待响应的默认超时
 
@@ -40,8 +44,22 @@
     let pending = null; // { resolve, reject, quiet, timer }
     let queue = Promise.resolve();
     let autoConnecting = false;
+    let choosing = false; // 用户正在系统弹窗里选设备，后台扫描必须暂停
+    let activeSession = false; // 已建立并保持会话（阻止后台扫描重复占用端口）
     let heartbeatTimer = null;
     let heartbeatFails = 0;
+    let opChain = Promise.resolve(); // 端口操作串行化：同一时刻只能有一个流程操作串口
+
+    // 串口是独占资源：后台自动扫描（autoconnect）与用户手选（choosePort）必须串行，
+    // 否则后台扫描会在用户探测的窗口里把端口关掉，导致误判“非目标设备”。
+    function exclusive(fn) {
+      const run = opChain.then(fn, fn);
+      opChain = run.then(
+        () => {},
+        () => {},
+      );
+      return run;
+    }
 
     transport.onData((chunk) => {
       for (const line of reader.push(chunk)) {
@@ -60,12 +78,13 @@
     transport.onError((msg) => emit('error', msg));
     transport.onClose(() => {
       closeSession('串口已断开');
-      if (!autoConnecting) emit('closed'); // 探测过程中的开关端口不算断开
+      if (!autoConnecting && !choosing) emit('closed'); // 探测过程中的开关端口不算断开
     });
 
     // 清理会话状态（不主动关端口）
     function closeSession(reason) {
       stopHeartbeat();
+      activeSession = false;
       if (pending) {
         clearTimeout(pending.timer);
         pending.reject(new Error(reason || '串口已关闭'));
@@ -135,8 +154,8 @@
 
         let ok = false;
         try {
-          const res = await request({ cmd: 'ping' }, AUTO_PING_MS, { quiet: true });
-          ok = !!(res && res.ok === true);
+          const res = await request({ cmd: 'ping' }, HEARTBEAT_TIMEOUT_MS, { quiet: true });
+          ok = !!(res && res.ok === true && res.product === window.MidiProtocol.PRODUCT_ID);
         } catch (_) {
           ok = false;
         }
@@ -153,70 +172,128 @@
       }, HEARTBEAT_MS);
     }
 
-    async function probe(id, deadline) {
-      await openPort(id, AUTO_OPEN_SETTLE_MS);
-      const budget = Math.min(AUTO_PING_MS, deadline - Date.now());
-      if (budget <= 0) throw new Error('已超时');
-      const res = await request({ cmd: 'ping' }, budget);
-      // 必须同时满足 ok 和设备标识，否则视为其他 ESP32 项目
-      if (!window.MidiProtocol.isTargetDevice(res)) throw new Error('非目标设备');
-      return res;
+    // 带明确原因的探测错误，UI 才能区分“没回应/打开失败/标识不匹配”。
+    function probeError(code, message) {
+      const err = new Error(message);
+      err.code = code;
+      return err;
+    }
+
+    async function probe(id) {
+      const deadline = Date.now() + PROBE_BUDGET_MS;
+      try {
+        await openPort(id, OPEN_SETTLE_MS);
+      } catch (e) {
+        throw probeError('open-failed', `打开串口失败：${e.message || e}`);
+      }
+
+      let lastErr = null;
+      for (let attempt = 0; attempt < PING_ATTEMPTS; attempt++) {
+        const budget = Math.min(PING_TIMEOUT_MS, deadline - Date.now());
+        if (budget <= 0) break;
+        try {
+          const res = await request({ cmd: 'ping' }, budget, { quiet: true });
+          if (window.MidiProtocol.isTargetDevice(res)) return res;
+          lastErr = probeError(
+            'non-target',
+            `设备标识不匹配（收到 ${JSON.stringify(res && res.product)}）`,
+          );
+        } catch (e) {
+          lastErr = probeError('timeout', '设备没有回应 ping');
+        }
+        if (attempt + 1 < PING_ATTEMPTS) await sleep(PING_RETRY_MS);
+      }
+
+      throw lastErr || probeError('timeout', '探测超时');
     }
 
     // 单次扫描：枚举所有串口，逐个探测。成功即返回；都没找到则返回 ok:false。
     // 调用方（UI 层）会每隔 1 秒再调一次，形成“持续尝试连接”。
     async function autoconnect() {
-      autoConnecting = true;
-      try {
-        let ports = [];
+      if (activeSession || choosing) return { ok: false, reason: 'busy' };
+      return exclusive(async () => {
+        if (activeSession || choosing) return { ok: false, reason: 'busy' };
+        autoConnecting = true;
         try {
-          ports = await transport.list();
-        } catch (_) {
-          ports = [];
-        }
-        ports.sort((a, b) => portScore(b) - portScore(a));
-
-        for (const p of ports) {
-          emit('status', { phase: 'trying', path: p.label || p.id });
+          let ports = [];
           try {
-            const res = await probe(p.id, Date.now() + AUTO_PING_MS);
-            startHeartbeat();
-            return { ok: true, path: p.label || p.id, product: res.product || '' };
+            ports = await transport.list();
           } catch (_) {
-            await closePort();
+            ports = [];
           }
-        }
-      } finally {
-        autoConnecting = false;
-      }
+          ports.sort((a, b) => portScore(b) - portScore(a));
 
-      await closePort();
-      return { ok: false, reason: 'not-found' };
+          for (const p of ports) {
+            emit('status', { phase: 'trying', path: p.label || p.id });
+            try {
+              const res = await probe(p.id);
+              activeSession = true;
+              startHeartbeat();
+              return { ok: true, path: p.label || p.id, product: res.product || '' };
+            } catch (_) {
+              await closePort();
+            }
+          }
+        } finally {
+          autoConnecting = false;
+        }
+
+        await closePort();
+        return { ok: false, reason: 'not-found' };
+      });
     }
 
-    // 需要用户手势的平台（Web Serial）：弹出系统设备选择框并连接
+    // 需要用户手势的平台（Web Serial）：弹出系统设备选择框并连接。
+    // requestPort() 必须在 click 调用栈里执行，所以不能放进 exclusive 里等待。
     async function choosePort() {
       if (typeof transport.requestPort !== 'function') return { ok: false, reason: 'unsupported' };
-      const picked = await transport.requestPort(); // { id, label }，取消则为 null
-      if (!picked) return { ok: false, reason: 'canceled' };
+      if (activeSession) return { ok: false, reason: 'already-connected' };
 
-      autoConnecting = true;
+      choosing = true;
+      let picked;
       try {
-        const res = await probe(picked.id, Date.now() + AUTO_PING_MS);
-        startHeartbeat();
-        return { ok: true, path: picked.label || picked.id, product: res.product || '' };
-      } catch (_) {
-        await closePort();
-        return { ok: false, reason: 'not-target' };
-      } finally {
-        autoConnecting = false;
+        picked = await transport.requestPort(); // { id, label }，取消则为 null
+      } catch (e) {
+        choosing = false;
+        return { ok: false, reason: 'picker-failed', error: e.message || String(e) };
       }
+      if (!picked) {
+        choosing = false;
+        return { ok: false, reason: 'canceled' };
+      }
+
+      // 等已在进行的后台探测结束后再独占端口，避免它在探测窗口里把端口关掉。
+      return exclusive(async () => {
+        autoConnecting = true;
+        try {
+          if (activeSession) {
+            return { ok: true, path: picked.label || picked.id, product: '', reason: 'already-connected' };
+          }
+          const res = await probe(picked.id);
+          activeSession = true;
+          startHeartbeat();
+          return { ok: true, path: picked.label || picked.id, product: res.product || '' };
+        } catch (e) {
+          await closePort();
+          return { ok: false, reason: e.code || 'not-target', error: e.message || String(e) };
+        } finally {
+          choosing = false;
+          autoConnecting = false;
+        }
+      });
+    }
+
+    // 主动断开：设备重启或用户完成复位引导后，用它立刻让 UI 进入重新查找流程
+    async function disconnect() {
+      await closePort('主动断开');
+      emit('closed');
     }
 
     return {
       requiresUserGesture: !!transport.requiresUserGesture,
       autoconnect,
       choosePort,
+      disconnect,
       request,
       onStatus: (cb) => listeners.status.push(cb),
       onLine: (cb) => listeners.line.push(cb),

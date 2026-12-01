@@ -1,29 +1,27 @@
 {
   "name": "pocket-master-custom-control",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "ESP32C3 BLE MIDI Control for Sonicake Pocket Master",
   "author": "Leo Deng",
   "main": "src/main/index.js",
   "license": "MIT",
   "private": true,
   "scripts": {
-    "start": "node scripts/dev-server.js",
     "dev": "node scripts/dev-server.js",
-    "pub": "npm run build-web -- docs",
-    "build-web": "node scripts/build-web.js",
-    "build-electron": "electron-builder"
+    "dev:electron": "electron .",
+    "build": "npm run build:web && npm run build:electron",
+    "build:web": "node scripts/build-web.js",
+    "build:electron": "electron-builder",
+    "pub": "npm run build:web -- docs"
   },
   "devDependencies": {
     "electron": "^45.2.3",
-    "electron-builder": "^26.18.0"
-  },
-  "dependencies": {
-    "serialport": "^13.0.0"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.0"
   },
   "build": {
     "appId": "com.myst729.pocket-master-custom-control",
     "productName": "Pocket Master Custom Control",
-    "npmRebuild": false,
     "files": [
       "src/**/*",
       "package.json"

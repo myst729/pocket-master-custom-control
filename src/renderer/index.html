@@ -17,12 +17,18 @@
           <span id="statusDot" class="dot"></span>
           <span id="statusText">正在查找设备…</span>
           <span class="spacer"></span>
+          <button id="logBtn" class="ghost">日志</button>
           <button id="portBtn" class="ghost" hidden>选择设备</button>
         </div>
       </section>
     </header>
 
     <main>
+      <div class="page-title">
+        <h1>Pocket Master 自定义控制器</h1>
+        <!-- <p>配置 ESP32-C3 蓝牙控制器的 8 个自定义按键</p> -->
+      </div>
+
       <section class="card">
         <div class="row">
           <button id="pingBtn" hidden disabled>Ping</button>
@@ -30,6 +36,8 @@
           <button id="resetBtn" disabled>恢复默认</button>
           <button id="saveBtn" class="primary" disabled>保存修改</button>
           <span id="dirtyHint" class="hint"></span>
+          <span class="spacer"></span>
+          <button id="factoryBtn" class="danger" disabled>清除设备信息</button>
         </div>
         <p class="note">可选功能与取值来自 Sonicake Pocket Master 用户手册的 MIDI 对照表。参数写入后<strong>需要重启设备</strong>才会生效。</p>
       </section>
@@ -47,12 +55,11 @@
         </table>
       </section>
 
-      <section id="logCard" class="card log-card">
+      <section id="logCard" class="card log-card" hidden>
         <div class="row">
           <h2>日志</h2>
           <span class="spacer"></span>
           <button id="clearLogBtn" class="ghost">清空</button>
-          <button id="hideLogBtn" class="ghost icon" title="隐藏日志" aria-label="隐藏日志">✕</button>
         </div>
         <pre id="log"></pre>
       </section>

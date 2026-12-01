@@ -33,6 +33,23 @@ header {
   z-index: 2;
 }
 
+.page-title {
+  margin-bottom: 2px;
+}
+
+.page-title h1 {
+  font-size: 2em;
+  font-weight: 600;
+  margin: .25em 0;
+  letter-spacing: 0.5px;
+}
+
+.page-title p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
 .bar {
   padding: 12px 16px;
   max-width: 1200px;
@@ -150,6 +167,12 @@ button.ghost {
   background: transparent;
 }
 
+/* 右上角开关的“已打开”态（日志） */
+button.ghost.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* 图标按钮：无边框无底色，仅显示字形 */
 button.icon {
   padding: 6px 9px;
@@ -173,6 +196,24 @@ button.danger {
 button.danger:hover:not(:disabled) {
   background: rgba(239, 91, 91, 0.26);
   border-color: var(--err);
+}
+
+/* 首次授权引导：需要用户点“选择设备”时轻微呼吸，连上后移除 */
+button.attention {
+  border-color: var(--accent);
+  animation: attention 1.8s ease-out infinite;
+}
+
+@keyframes attention {
+  0% {
+    box-shadow: 0 0 0 0 rgba(79, 140, 255, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(79, 140, 255, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(79, 140, 255, 0);
+  }
 }
 
 .card {
@@ -313,6 +354,24 @@ tr.changed td:first-child {
 
 .log-line.err {
   color: var(--err);
+}
+
+/* 固件日志按来源分色：版本醒目、配置/电源/BLE 各一色 */
+.log-line.fw {
+  color: #c792ea;
+  font-weight: 600;
+}
+
+.log-line.cfg {
+  color: #ffcb6b;
+}
+
+.log-line.pwr {
+  color: #ff9e64;
+}
+
+.log-line.ble {
+  color: #82d2ff;
 }
 
 .modal {

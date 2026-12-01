@@ -1,7 +1,5 @@
-// 传输层：把两种底层串口通道统一成同一组接口，供 src/core/client.js 使用。
-//
-//   Electron: window.nativeSerial（preload 暴露）-> 主进程 node-serialport
-//   Web:      navigator.serial（Web Serial API，仅桌面版 Chrome / Edge）
+// 传输层：Electron 与浏览器共用同一套 Web Serial（navigator.serial），供 src/core/client.js 使用。
+// 仅桌面版 Chrome / Edge 支持，且要求安全上下文（https / localhost；Electron 里 file:// 也算安全上下文）。
 //
 // 统一接口（契约见 src/core/client.js 顶部注释）：
 //   list()             -> Promise<[{ id, label, vendorId, manufacturer, pnpId }]>
@@ -29,27 +27,7 @@
     };
   }
 
-  // ---------------- Electron：走主进程 node-serialport ----------------
-
-  function createElectronTransport(nativeSerial) {
-    const bus = makeEmitter();
-    nativeSerial.onData((chunk) => bus.emit('data', chunk));
-    nativeSerial.onError((msg) => bus.emit('error', msg));
-    nativeSerial.onClose(() => bus.emit('close'));
-
-    return {
-      requiresUserGesture: false,
-      list: () => nativeSerial.list(),
-      open: (id) => nativeSerial.open(id),
-      write: (text) => nativeSerial.write(text),
-      close: () => nativeSerial.close(),
-      onData: bus.onData,
-      onError: bus.onError,
-      onClose: bus.onClose,
-    };
-  }
-
-  // ---------------- Web：走 navigator.serial ----------------
+  // ---------------- Web Serial ----------------
 
   function createWebSerialTransport() {
     const bus = makeEmitter();
@@ -191,11 +169,8 @@
     };
   }
 
-  // 根据运行环境挑选传输层；都不支持时返回 null
+  // 不支持 Web Serial 的环境（非桌面 Chrome / Edge，或非安全上下文）返回 null
   function createTransport() {
-    if (typeof window !== 'undefined' && window.nativeSerial) {
-      return createElectronTransport(window.nativeSerial);
-    }
     if (typeof navigator !== 'undefined' && navigator.serial) {
       return createWebSerialTransport();
     }

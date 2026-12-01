@@ -4,6 +4,7 @@ const FIXED_CHANNEL = 1; // UI 不展示通道，统一使用通道 1
 const HEART_BEAT_MS = 1000; // 心跳间隔
 const NOT_FOUND_MS = 10000; // 超过这个时间还没找到就提示“未找到设备”（但继续重试）
 const LOG_SWITCH_DEFAULT = false; // 日志默认开关
+const MAX_LOG_LINES = 300; // 日志最多保留多少行，防止长时间运行后 DOM 膨胀卡死
 
 const onOff = (off = '关', on = '开') => [
   { value: 0, label: off },
@@ -65,8 +66,8 @@ function ccControlKind(cc) {
   return 'none';
 }
 
-// 传输层按运行环境自动挑选：Electron 走主进程 serialport，浏览器走 Web Serial。
-// 不支持（如非桌面 Chrome/Edge、非 localhost/HTTPS）时为 null。
+// 传输层统一走 Web Serial：Electron 与浏览器都用 navigator.serial。
+// 不支持（非桌面 Chrome/Edge、非安全上下文）时为 null。
 const transport = window.createTransport();
 const api = transport ? window.MidiCore.createClient(transport) : null;
 
@@ -77,12 +78,13 @@ const el = {
   pingBtn: document.getElementById('pingBtn'),
   getBtn: document.getElementById('getBtn'),
   resetBtn: document.getElementById('resetBtn'),
+  factoryBtn: document.getElementById('factoryBtn'),
   saveBtn: document.getElementById('saveBtn'),
   dirtyHint: document.getElementById('dirtyHint'),
   keyBody: document.getElementById('keyBody'),
   log: document.getElementById('log'),
   logCard: document.getElementById('logCard'),
-  hideLogBtn: document.getElementById('hideLogBtn'),
+  logBtn: document.getElementById('logBtn'),
   clearLogBtn: document.getElementById('clearLogBtn'),
   modal: document.getElementById('modal'),
   modalTitle: document.getElementById('modalTitle'),
@@ -95,9 +97,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let busy = false;
 let connecting = false; // 是否正在跑“查找设备”循环
+let picking = false; // 用户正在系统设备选择框里操作
 let connected = false; // 当前是否已连上设备
 let deviceKeys = []; // 设备当前配置；未连接时为空
 let searchStartedAt = 0; // 本轮查找的起始时间
+let statusHoldUntil = 0; // 手动连接失败后，保留错误提示一小段时间不被扫描覆盖
 const rows = [];
 
 // ---------------- 模态确认框 ----------------
@@ -127,34 +131,56 @@ function confirmModal(text, { title = '确认操作', okText = '确定', danger 
 
 // ---------------- 日志 ----------------
 
-// 日志开关：在 DevTools 控制台执行 `logEnabled = false` 隐藏日志界面并停止记录，`= true` 恢复
+// 日志开关：右上角“日志”按钮切换，默认关闭
 let logOn = LOG_SWITCH_DEFAULT;
+
+function setLogEnabled(value) {
+  logOn = !!value;
+  el.logCard.hidden = !logOn;
+  el.logBtn.classList.toggle('active', logOn);
+}
+
+// 也可以在 DevTools 控制台执行 `logEnabled = true` 打开
 Object.defineProperty(window, 'logEnabled', {
   get: () => logOn,
-  set: (value) => {
-    logOn = !!value;
-    el.logCard.hidden = !logOn;
-  },
+  set: setLogEnabled,
 });
 
-// 初始就按开关值决定是否显示日志卡片
-el.logCard.hidden = !logOn;
+setLogEnabled(logOn);
 
 function log(text, cls) {
-  // if (!logOn) return;
+  // 日志默认关闭时完全不碰 DOM：固件的 BLE 扫描日志会持续刷屏，
+  // 以前即使隐藏了日志卡片也一直在 appendChild，长时间运行后页面会卡死。
+  if (!logOn) return;
   const line = document.createElement('div');
   line.className = 'log-line' + (cls ? ' ' + cls : '');
   const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
   line.textContent = `[${ts}] ${text}`;
   el.log.appendChild(line);
+  while (el.log.childElementCount > MAX_LOG_LINES) el.log.removeChild(el.log.firstChild);
   el.log.scrollTop = el.log.scrollHeight;
+}
+
+// 固件日志按来源着色，重要信息一眼可见。返回 null 表示用默认色。
+function classifyLogLine(text) {
+  if (/\[固件\]/.test(text)) return 'fw';
+  if (/错误|失败|超时|error|Error|ERROR|invalid|unknown cmd/.test(text)) return 'err';
+  if (/\[配置\]/.test(text)) return 'cfg';
+  if (/\[电源\]/.test(text)) return 'pwr';
+  if (/\[BLE\]|Connected to:|Found MIDI Service/.test(text)) return 'ble';
+  return null;
 }
 
 if (api) {
   api.onTx((line) => log('TX ' + line, 'tx'));
   api.onLine((line) => {
     const isProtocol = line.startsWith('{') && line.includes('"ok"');
-    log('RX ' + line, isProtocol ? 'rx' : 'info');
+    if (isProtocol) {
+      log('RX ' + line, 'rx');
+      return;
+    }
+    // 纯文本固件日志：按来源/关键字着色，TX/RX 原始行仍保持默认灰
+    log(line, classifyLogLine(line) || 'info');
   });
   api.onError((msg) => log('串口错误: ' + msg, 'err'));
   api.onClosed(() => {
@@ -358,7 +384,7 @@ function blankRows() {
 }
 
 function setConfigEnabled(value) {
-  for (const b of [el.pingBtn, el.getBtn, el.resetBtn, el.saveBtn]) b.disabled = !value;
+  for (const b of [el.pingBtn, el.getBtn, el.resetBtn, el.factoryBtn, el.saveBtn]) b.disabled = !value;
   for (const row of rows) {
     row.cc.disabled = !value;
     row.valueSelect.disabled = !value;
@@ -384,6 +410,11 @@ async function connectLoop() {
   setConfigEnabled(false);
   try {
     while (!connected) {
+      // Web Serial 的系统选择框必须保持前台，期间暂停后台扫描与状态刷新
+      if (picking || Date.now() < statusHoldUntil) {
+        await sleep(HEART_BEAT_MS);
+        continue;
+      }
       if (Date.now() - searchStartedAt < NOT_FOUND_MS) {
         setStatus('busy', '正在查找设备…');
       } else if (api.requiresUserGesture) {
@@ -402,6 +433,7 @@ async function connectLoop() {
 
       if (res && res.ok) {
         connected = true;
+        el.portBtn.classList.remove('attention');
         // setStatus('on', `已连接 ${res.path}`);
         setStatus('on', '设备已连接');
         setConfigEnabled(true);
@@ -419,12 +451,14 @@ async function connectLoop() {
 
 // Web 版首次需要用户手动授权：必须由点击事件直接触发（浏览器要求用户手势）
 async function connectByUserGesture() {
-  if (!api || connected) return;
+  if (!api || connected || picking) return;
+  picking = true;
   setStatus('busy', '等待选择设备…');
   try {
     const res = await api.choosePort();
     if (res && res.ok) {
       connected = true;
+      el.portBtn.classList.remove('attention');
       setStatus('on', '设备已连接');
       setConfigEnabled(true);
       log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
@@ -436,11 +470,30 @@ async function connectByUserGesture() {
       setStatus('err', '已取消选择');
       return;
     }
-    log('所选设备不是本项目的固件', 'err');
-    setStatus('err', '所选设备不匹配');
+    if (res && res.reason === 'already-connected') {
+      connected = true;
+      return;
+    }
+    // 以前任何探测失败都被报成“不是本项目的固件”，实际还包括串口打不开、
+    // 设备没回应 ping 等情况。现在按会话层返回的具体原因提示。
+    const messages = {
+      'non-target': '设备标识不匹配，可能不是本项目固件',
+      timeout: '设备未回应 ping，请检查 USB CDC On Boot 是否已启用',
+      'open-failed': '串口打开失败，请确认设备未被其他程序占用',
+      'picker-failed': '设备选择失败',
+      unsupported: '当前环境不支持选择设备',
+    };
+    const reason = res && res.reason;
+    const detail = res && res.error ? res.error : '';
+    log(`连接失败（${reason || 'unknown'}）${detail ? '：' + detail : ''}`, 'err');
+    setStatus('err', messages[reason] || '连接失败，请重试');
+    statusHoldUntil = Date.now() + 4000;
   } catch (e) {
     log('选择设备失败: ' + e.message, 'err');
     setStatus('err', '选择设备失败');
+    statusHoldUntil = Date.now() + 4000;
+  } finally {
+    picking = false;
   }
 }
 
@@ -508,6 +561,29 @@ async function doReset() {
   });
 }
 
+// 清除设备信息：只清固件 NVS 里的已学习 BLE 地址，不碰按键配置。
+// 固件回包后会立即重启，因此主动断开端口，让查找循环接管并重连。
+async function doClearDeviceInfo() {
+  const ok = await confirmModal(
+    '确定清除设备信息？将删除控制器已学习的 Pocket Master 蓝牙地址，设备会自动重启并重新按名称搜索对端。按键配置不受影响。',
+    { title: '清除设备信息', okText: '清除', danger: true },
+  );
+  if (!ok) return;
+
+  return run('清除设备信息', async () => {
+    const res = await api.request({ cmd: 'factory' }, 3000);
+    if (!res || !res.ok) {
+      log('清除设备信息失败: ' + (res && res.error ? res.error : '无有效响应'), 'err');
+      return null;
+    }
+    log('已清除学习地址，设备正在重启…');
+    setStatus('busy', '设备正在重启，正在重新查找…');
+    setConfigEnabled(false);
+    await api.disconnect();
+    return true;
+  });
+}
+
 async function doSave() {
   const changed = [];
   for (let i = 0; i < KEY_COUNT; i++) {
@@ -537,7 +613,19 @@ async function doSave() {
       }
     }
     applyKeysToInputs(deviceKeys);
-    log(`已保存 ${changed.length} 个按键，重启设备后生效`);
+    log(`已保存 ${changed.length} 个按键，正在重启设备使配置生效…`);
+
+    // 固件收到 reboot 后回包并立即重启。收到应答就主动断开，让查找循环接管；
+    // 重启完成后自动重连并 get 回新配置。
+    const rebootRes = await api.request({ cmd: 'reboot' }, 3000);
+    if (!rebootRes || !rebootRes.ok) {
+      log('重启设备失败: ' + (rebootRes && rebootRes.error ? rebootRes.error : '无有效响应'), 'err');
+      return null;
+    }
+    setStatus('busy', '设备正在重启，正在重新查找…');
+    setConfigEnabled(false);
+    await api.disconnect();
+    log('设备正在重启，配置将在重连后生效');
     return true;
   });
 }
@@ -547,22 +635,35 @@ async function doSave() {
 el.pingBtn.addEventListener('click', () => doPing(false));
 el.getBtn.addEventListener('click', () => doGet(false));
 el.resetBtn.addEventListener('click', doReset);
+el.factoryBtn.addEventListener('click', doClearDeviceInfo);
 el.saveBtn.addEventListener('click', doSave);
 el.clearLogBtn.addEventListener('click', () => el.log.replaceChildren());
-el.hideLogBtn.addEventListener('click', () => window.logEnabled = false);
+el.logBtn.addEventListener('click', () => setLogEnabled(!logOn));
 el.portBtn.addEventListener('click', connectByUserGesture);
 
 buildRows();
 
+// Web Serial 的三个前置条件：安全上下文、浏览器支持、用户授权。这里把前两个的失败原因分开讲清楚。
+function unsupportedReason() {
+  if (window.isSecureContext === false) {
+    return '当前页面不是安全上下文：Web Serial 只在 https:// 或 localhost 下可用';
+  }
+  if (typeof navigator === 'undefined' || !navigator.serial) {
+    return '当前浏览器不支持 Web Serial，请改用桌面版 Chrome / Edge';
+  }
+  return '未检测到可用的串口通道';
+}
+
 if (!api) {
   // 环境不支持（非桌面版 Chrome / Edge，或非 HTTPS / localhost）
   setDisconnected();
-  setStatus('err', '当前环境不支持串口，请用桌面版 Chrome / Edge 打开');
-  log('未检测到可用串口通道：Electron 需要 window.nativeSerial，浏览器需要 Web Serial', 'err');
+  setStatus('err', '当前环境无法访问串口');
+  log('无法使用串口：' + unsupportedReason(), 'err');
 } else {
-  // Web Serial 只能自动连“已授权过”的设备，首次需要用户手动选择
+  // Web Serial 只能自动连“已授权过”的设备，首次必须由用户手势点“选择设备”
   el.portBtn.hidden = !api.requiresUserGesture;
+  if (api.requiresUserGesture) el.portBtn.classList.add('attention');
   setDisconnected();
-  log('就绪：正在查找设备');
+  log(api.requiresUserGesture ? '就绪：正在查找设备；首次使用请点击右上角“选择设备”授权' : '就绪：正在查找设备');
   connectLoop();
 }

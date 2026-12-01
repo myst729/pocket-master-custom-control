@@ -1,8 +1,8 @@
 # ESP32-C3 BLE MIDI 控制器 · 按键配置串口协议
 
-对应固件：[firmware/esp32c3-custom-control.bin](firmware/esp32c3-custom-control.bin)
+对应固件：[firmware/pocket-master-custom-control.bin](firmware/pocket-master-custom-control.bin)
 
-供上位机（Electron 应用）通过 USB 配置 8 个按键的 `sendControlChange` 参数。
+供上位机（Web 版 / Electron 版共用同一套代码）通过 USB 配置 8 个按键的 `sendControlChange` 参数。
 
 ## 0. 设备识别
 
@@ -76,9 +76,9 @@
 
 ## 3. 生效时机
 
-- `set` / `reset` 只写 NVS，**不立即改变当前运行时行为**；
-- 设备**重启（断电重上电或复位）后**，`setup()` 读一次 NVS 并生效。
-- 如需上位机引导用户“配置完成后重启设备”，请在 UI 上明确提示。
+- `set` / `reset` 只写 NVS，**不立即改变当前运行时行为**，需重启生效；
+- 上位机“保存修改”在全部 `set` 成功后会自动发送 `{"cmd":"reboot"}`，设备回包后立即重启，无需手动插拔 USB；
+- 清除已学习的 BLE 对端地址：上位机“清除设备信息”按钮发送 `{"cmd":"factory"}`，固件调用 `BlePeer::clearAddress()` 清除 NVS 中的 `blecfg/addr`，回包后立即重启，之后按名称重新搜索 Pocket Master。该命令**不改动按键配置**；“恢复默认”按钮仍单独使用 `reset`。
 
 ---
 
@@ -91,7 +91,9 @@
 | `ping` | 无 | 探测设备是否在线 |
 | `get` | 无 | 读取当前全部配置 |
 | `set` | `key`, `cc`, `value`, `channel` | 修改单个按键 |
-| `reset` | 无 | 恢复出厂默认值 |
+| `reset` | 无 | 按键配置恢复出厂默认值 |
+| `factory` | 无 | 清除已学习 BLE 地址并重启（不影响按键配置） |
+| `reboot` | 无 | 纯重启，让新写入的按键配置生效（不清 NVS） |
 
 下行（设备 → 上位机），每条响应都是一个 JSON 对象，含 `ok` 字段：
 
@@ -113,7 +115,7 @@
 响应：
 
 ```json
-{"ok":true,"cmd":"ping","product":"esp32c3-ble-midi-host"}
+{"ok":true,"cmd":"ping","product":"pocket-master-custom-control"}
 ```
 
 ### 5.2 get
@@ -165,7 +167,42 @@
 {"ok":true,"cmd":"reset","keys":[...第 2 节默认值...]}
 ```
 
-### 5.5 错误含义
+### 5.5 factory
+
+上位机“清除设备信息”按钮使用：
+
+```json
+{"cmd":"factory"}
+```
+
+响应后立即重启，只有一条确认应答：
+
+```json
+{"ok":true,"cmd":"factory"}
+```
+
+固件执行 `BlePeer::clearAddress()` 清除 `blecfg/addr`，按键配置（`midicfg/keys`）不变。
+重启后按名称 `"Pocket Master BLE"` 重新搜索，适合 Pocket Master 被重置、对端地址变化的情况。
+上位机收到应答后会主动断开串口并进入重新查找。
+
+### 5.6 reboot
+
+上位机“保存修改”在全部 `set` 成功后自动发送：
+
+```json
+{"cmd":"reboot"}
+```
+
+响应后立即重启，只有一条确认应答：
+
+```json
+{"ok":true,"cmd":"reboot"}
+```
+
+与 `factory` 的区别：`reboot` **不清除任何 NVS 数据**，只是让刚写入的按键配置立即生效。
+上位机收到应答后主动断开串口，设备重启后自动重连并 `get` 回新配置。
+
+### 5.7 错误含义
 
 | error | 触发条件 |
 | --- | --- |
@@ -187,9 +224,27 @@
 3. **应答匹配**：协议无请求 id；按“发送后读取下一条合法响应”即可（`set`/`reset` 的响应里带 `cmd` 可做校验）。
 4. **超时重试**：等待响应建议 500–1000 ms 超时；设备 `loop()` 里有 2 ms 延迟，正常响应会很快。
 5. **打开串口可能引起复位**：ESP32-C3 原生 USB 串口在主机切换 DTR/RTS 时可能触发芯片复位。建议打开端口时显式设置 `dtr: false`、`rts: false`，并在 `open` 后延迟数百毫秒再发第一条命令。
-6. **推荐流程**：`ping` 确认在线 → `get` 拉取当前配置 → 用户在 UI 里编辑 → 对每个改动的按键发一次 `set` → 提示用户重启设备生效。
+6. **推荐流程**：`ping` 确认在线 → `get` 拉取当前配置 → 用户在 UI 里编辑 → 对每个改动的按键发一次 `set` → 发 `reboot` 让配置生效 → 自动重连。
 
-Node.js 侧可用的串口库：`serialport`（配合 `@serialport/parser-readline` 做行解析）。
+上位机统一走 Web Serial（`navigator.serial`），不再依赖 `serialport` 等原生模块：
+浏览器端要求桌面版 Chrome / Edge 且为安全上下文（`https://` 或 `localhost`），Electron 端在 `session` 上放行串口权限后同样使用它。
+
+### 6.1 连接失败排查
+
+上位机对“连接失败”给出了具体原因，不再一律显示“不是本项目的固件”：
+
+| 提示 | 含义 | 处理 |
+| --- | --- | --- |
+| 设备标识不匹配 | ping 有响应，但 `product` 不是 `pocket-master-custom-control` | 确认烧录的是本仓库 `firmware/esp32c3-custom-control.bin` |
+| 设备未回应 ping | 端口打开了，但收不到 JSON 响应 | 确认固件按 `CDCOnBoot=cdc` 编译；关闭占用串口的串口监视器 |
+| 串口打开失败 | 端口被占用或已被拔掉 | 关闭 Arduino 串口监视器 / 其他上位机后重试 |
+| 未找到设备，请点击“选择设备” | Web Serial 只自动连接曾授权过的端口 | 首次使用必须点右上角“选择设备”完成授权 |
+
+其他注意点：
+
+- USB CDC 端口刚打开时 ESP32 可能重启，会话层会等待约 0.9 秒并重试 ping 两次。
+- 后台扫描与用户手选设备已串行化，避免后台流程在手选探测时把端口关掉。
+- 右上角“日志”可打开收发记录（默认关闭，最多保留 300 行）；固件 BLE 扫描日志会刷屏，排查完建议关掉。
 
 ---
 
