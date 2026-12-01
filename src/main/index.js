@@ -38,8 +38,8 @@ function setupSerialAccess() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: 1080,
+    height: 760,
     center: true,
     resizable: false,
     autoHideMenuBar: true,

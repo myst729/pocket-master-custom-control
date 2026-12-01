@@ -418,7 +418,8 @@ async function connectLoop() {
       if (Date.now() - searchStartedAt < NOT_FOUND_MS) {
         setStatus('busy', '正在查找设备…');
       } else if (api.requiresUserGesture) {
-        // Web Serial 只能自动连“已授权过”的设备，首次需要用户手动选择
+        // 浏览器版：Web Serial 只能自动连“已授权过”的设备，首次需要用户手动选择。
+        // Electron 版主进程已放行权限，走 else 分支，无需按钮。
         setStatus('err', '未找到设备，请点击右上角“选择设备”');
       } else {
         setStatus('err', '未找到设备');
@@ -671,7 +672,7 @@ if (!api) {
   setStatus('err', '当前环境无法访问串口');
   log('无法使用串口：' + unsupportedReason(), 'err');
 } else {
-  // Web Serial 只能自动连“已授权过”的设备，首次必须由用户手势点“选择设备”
+  // 浏览器版首次必须由用户手势点“选择设备”授权；Electron 版主进程已放行，按钮隐藏、启动即自动连接
   el.portBtn.hidden = !api.requiresUserGesture;
   if (api.requiresUserGesture) el.portBtn.classList.add('attention');
   setDisconnected();

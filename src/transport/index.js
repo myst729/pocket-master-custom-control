@@ -15,6 +15,11 @@
   const BAUD_RATE = 115200;
   const OPEN_TIMEOUT_MS = 3000; // 打开端口本身的超时
 
+  // Electron 主进程已在 session 上用 setDevicePermissionHandler 对所有 serial 设备
+  // 无条件放行（见 src/main/index.js），getPorts() 能直接列出串口并打开，
+  // 不需要用户手势点“选择设备”。浏览器版则必须手势授权，保持 true。
+  const isElectron = typeof navigator !== 'undefined' && /Electron\//.test(navigator.userAgent);
+
   function makeEmitter() {
     const cbs = { data: [], error: [], close: [] };
     return {
@@ -84,7 +89,8 @@
     }
 
     return {
-      requiresUserGesture: true,
+      // Electron 权限已由主进程放行，无需手势；浏览器必须用户手势授权
+      requiresUserGesture: !isElectron,
 
       async list() {
         if (!navigator.serial) return [];
