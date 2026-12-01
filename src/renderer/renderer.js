@@ -542,41 +542,52 @@ async function doGet(quiet) {
 }
 
 async function doReset() {
-  const ok = await confirmModal('确定恢复默认配置？该操作会覆盖设备内所有按键设置。', {
-    title: '恢复默认',
-    okText: '恢复默认',
-    danger: true,
-  });
+  const ok = await confirmModal(
+    '确定恢复默认配置？该操作会重置设备内已保存的按键设置，设备将自动重启使配置生效。',
+    { title: '恢复默认', okText: '恢复默认', danger: true },
+  );
   if (!ok) return;
   return run('reset', async () => {
     const res = await api.request({ cmd: 'reset' });
-    if (res && res.ok && Array.isArray(res.keys)) {
-      storeDeviceKeys(res.keys);
-      applyKeysToInputs(res.keys);
-      log('已恢复默认配置（重启设备后生效）');
-      return res;
+    if (!res || !res.ok || !Array.isArray(res.keys)) {
+      log('reset 失败: ' + (res && res.error ? res.error : '无有效响应'), 'err');
+      return null;
     }
-    log('reset 失败: ' + (res && res.error ? res.error : '无有效响应'), 'err');
-    return null;
+    storeDeviceKeys(res.keys);
+    applyKeysToInputs(res.keys);
+    log('已恢复默认配置，正在重启设备使配置生效…');
+
+    // 固件收到 reboot 后回包并立即重启。收到应答就主动断开，让查找循环接管；
+    // 重启完成后自动重连并 get 回默认配置。
+    const rebootRes = await api.request({ cmd: 'reboot' }, 3000);
+    if (!rebootRes || !rebootRes.ok) {
+      log('重启设备失败: ' + (rebootRes && rebootRes.error ? rebootRes.error : '无有效响应'), 'err');
+      return null;
+    }
+    setStatus('busy', '设备正在重启，正在重新查找…');
+    setConfigEnabled(false);
+    await api.disconnect();
+    log('设备正在重启，默认配置将在重连后生效');
+    return true;
   });
 }
 
-// 清除设备信息：只清固件 NVS 里的已学习 BLE 地址，不碰按键配置。
+// 清除连接信息：只清固件 NVS 里的已学习 BLE 地址，不碰按键配置。
 // 固件回包后会立即重启，因此主动断开端口，让查找循环接管并重连。
 async function doClearDeviceInfo() {
   const ok = await confirmModal(
-    '确定清除设备信息？将删除控制器已学习的 Pocket Master 蓝牙地址，设备会自动重启并重新按名称搜索对端。按键配置不受影响。',
-    { title: '清除设备信息', okText: '清除', danger: true },
+    '确定清除连接信息？该操作会删除设备已学习的 Pocket Master 蓝牙地址，设备将自动重启并重新按名称搜索 Pocket Master。已保存的按键配置不受影响。',
+    { title: '清除连接信息', okText: '清除', danger: true },
   );
   if (!ok) return;
 
-  return run('清除设备信息', async () => {
+  return run('清除连接信息', async () => {
     const res = await api.request({ cmd: 'factory' }, 3000);
     if (!res || !res.ok) {
-      log('清除设备信息失败: ' + (res && res.error ? res.error : '无有效响应'), 'err');
+      log('清除连接信息失败: ' + (res && res.error ? res.error : '无有效响应'), 'err');
       return null;
     }
-    log('已清除学习地址，设备正在重启…');
+    log('已删除学习地址，设备正在重启…');
     setStatus('busy', '设备正在重启，正在重新查找…');
     setConfigEnabled(false);
     await api.disconnect();
