@@ -14,7 +14,9 @@
         const lines = [];
         let idx;
         while ((idx = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, idx).replace(/\r$/, '').trim();
+          // 固件串口偶发带 NUL(\u0000) 前缀；trim() 不处理 NUL，先剥离再 trim，
+          // 否则既会污染日志显示，也会让带 NUL 的 JSON 响应被误判为普通日志
+          const line = buf.slice(0, idx).replace(/\r$/, '').replace(/\u0000/g, '').trim();
           buf = buf.slice(idx + 1);
           if (line) lines.push(line);
         }

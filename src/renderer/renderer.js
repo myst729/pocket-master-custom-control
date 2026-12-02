@@ -212,9 +212,7 @@ function classifyLogLine(text) {
 
 if (api) {
   api.onTx((line) => log('TX ' + line, 'tx'));
-  api.onLine((rawLine) => {
-    // 串口行理论上已被协议层 trim，这里再做一次归一化，避免个别固件日志带前导空格
-    const line = rawLine.trimStart();
+  api.onLine((line) => {
     const isProtocol = line.startsWith('{') && line.includes('"ok"');
     if (isProtocol) {
       log('RX ' + line, 'rx');
