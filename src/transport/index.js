@@ -18,7 +18,8 @@
   // Electron 主进程已在 session 上用 setDevicePermissionHandler 对所有 serial 设备
   // 无条件放行（见 src/main/index.js），getPorts() 能直接列出串口并打开，
   // 不需要用户手势点“选择设备”。浏览器版则必须手势授权，保持 true。
-  const isElectron = typeof navigator !== 'undefined' && /Electron\//.test(navigator.userAgent);
+  const isElectron =
+    typeof navigator !== "undefined" && /Electron\//.test(navigator.userAgent);
 
   function makeEmitter() {
     const cbs = { data: [], error: [], close: [] };
@@ -36,7 +37,7 @@
 
   function createWebSerialTransport() {
     const bus = makeEmitter();
-    const hex = (n) => Number(n).toString(16).padStart(4, '0');
+    const hex = (n) => Number(n).toString(16).padStart(4, "0");
 
     // navigator.serial 给的是 SerialPort 对象而不是路径，这里自己维护 id <-> 对象映射
     const idOf = new Map();
@@ -51,14 +52,16 @@
 
     function labelOf(p) {
       const info = (p && p.getInfo && p.getInfo()) || {};
-      if (info.usbVendorId === 0x303a) return `ESP32 串口 (${hex(info.usbVendorId)}:${hex(info.usbProductId)})`;
-      if (info.usbVendorId) return `串口 (${hex(info.usbVendorId)}:${hex(info.usbProductId)})`;
-      return '串口设备';
+      if (info.usbVendorId === 0x303a)
+        return `ESP32 串口 (${hex(info.usbVendorId)}:${hex(info.usbProductId)})`;
+      if (info.usbVendorId)
+        return `串口 (${hex(info.usbVendorId)}:${hex(info.usbProductId)})`;
+      return "串口设备";
     }
 
     function ensureId(p) {
       if (!idOf.has(p)) {
-        const id = 'p' + ++seq;
+        const id = "p" + ++seq;
         idOf.set(p, id);
         portOf.set(id, p);
       }
@@ -68,7 +71,7 @@
     function onDisconnect() {
       if (closing) return;
       port = null;
-      bus.emit('close');
+      bus.emit("close");
     }
 
     // 持续读：数据块可能在任何位置被切开，交给 core 的分行器去拼
@@ -78,9 +81,9 @@
         try {
           const { value, done } = await reader.read();
           if (done) break;
-          if (value) bus.emit('data', decoder.decode(value, { stream: true }));
+          if (value) bus.emit("data", decoder.decode(value, { stream: true }));
         } catch (e) {
-          if (!closing) bus.emit('error', e.message || String(e));
+          if (!closing) bus.emit("error", e.message || String(e));
           break;
         } finally {
           reader.releaseLock();
@@ -100,29 +103,43 @@
           return {
             id: ensureId(p),
             label: labelOf(p),
-            vendorId: info.usbVendorId ? hex(info.usbVendorId) : '',
-            manufacturer: '',
-            pnpId: '',
+            vendorId: info.usbVendorId ? hex(info.usbVendorId) : "",
+            manufacturer: "",
+            pnpId: "",
           };
         });
       },
 
       async open(id) {
         const p = portOf.get(id);
-        if (!p) throw new Error('未找到该串口');
+        if (!p) throw new Error("未找到该串口");
 
         await Promise.race([
-          p.open({ baudRate: BAUD_RATE, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none' }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('打开串口超时')), OPEN_TIMEOUT_MS)),
+          p.open({
+            baudRate: BAUD_RATE,
+            dataBits: 8,
+            stopBits: 1,
+            parity: "none",
+            flowControl: "none",
+          }),
+          new Promise((_, reject) =>
+            setTimeout(
+              () => reject(new Error("打开串口超时")),
+              OPEN_TIMEOUT_MS,
+            ),
+          ),
         ]);
 
         port = p;
         closing = false;
         decoder = new TextDecoder();
-        p.addEventListener('disconnect', onDisconnect);
+        p.addEventListener("disconnect", onDisconnect);
         // 尽量避免主机侧 DTR/RTS 抖动影响芯片
         try {
-          await p.setSignals({ dataTerminalReady: false, requestToSend: false });
+          await p.setSignals({
+            dataTerminalReady: false,
+            requestToSend: false,
+          });
         } catch (_) {
           /* 部分平台不支持设置信号线，忽略 */
         }
@@ -132,7 +149,7 @@
       write(text) {
         writeChain = writeChain
           .then(async () => {
-            if (!port) throw new Error('串口未打开');
+            if (!port) throw new Error("串口未打开");
             const w = port.writable.getWriter();
             try {
               await w.write(new TextEncoder().encode(text));
@@ -140,7 +157,7 @@
               w.releaseLock();
             }
           })
-          .catch((e) => bus.emit('error', e.message || String(e)));
+          .catch((e) => bus.emit("error", e.message || String(e)));
       },
 
       async close() {
@@ -148,7 +165,7 @@
         const p = port;
         port = null;
         if (!p) return;
-        p.removeEventListener('disconnect', onDisconnect);
+        p.removeEventListener("disconnect", onDisconnect);
         try {
           if (reader) await reader.cancel();
         } catch (_) {
@@ -177,7 +194,7 @@
 
   // 不支持 Web Serial 的环境（非桌面 Chrome / Edge，或非安全上下文）返回 null
   function createTransport() {
-    if (typeof navigator !== 'undefined' && navigator.serial) {
+    if (typeof navigator !== "undefined" && navigator.serial) {
       return createWebSerialTransport();
     }
     return null;

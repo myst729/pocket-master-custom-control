@@ -8,10 +8,10 @@
 //   requestPort?() -> Promise<{ id, label } | null>   需要用户手势选设备时使用（Web Serial）
 //   requiresUserGesture -> boolean
 //
-// 对外暴露与旧版 window.midiConfig 完全一致的接口，UI 层无需改动。
+// 通过 window.MidiCore.createClient() 提供会话层工厂，UI 层只需依赖这一个对象。
 // 包一层 IIFE，避免与其他以 <script> 方式共存的模块发生顶层名字冲突。
 (function () {
-  // ESP32-C3 原生 USB CDC 在主机打开端口（DTR/RTS 变化）时可能重启，留出稳定时间
+  // CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开串口时可能使 ESP32 复位，留出稳定时间
   const OPEN_SETTLE_MS = 900;
   const PING_TIMEOUT_MS = 1500; // 单条 ping 等待响应的超时
   const PING_ATTEMPTS = 2; // 一次探测最多 ping 几次，避开刚开 ports 的启动窗口
@@ -24,13 +24,18 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // 优先尝试像 ESP32 原生 USB 串口的端口
+  // 本设备走 CH343P（VID 1a86）的 UART0；其他端口保留低权重，
+  // 因为真正的设备校验靠 ping 响应里的 product，排序只影响尝试顺序。
   function portScore(p) {
-    const text = `${p.manufacturer || ''} ${p.label || ''} ${p.pnpId || ''}`.toLowerCase();
+    const text =
+      `${p.manufacturer || ""} ${p.label || ""} ${p.pnpId || ""}`.toLowerCase();
+    const vid = String(p.vendorId || "").toLowerCase();
     let score = 0;
-    if (text.includes('espressif')) score += 10;
-    if (String(p.vendorId || '').toLowerCase() === '303a') score += 10;
-    if (text.includes('usb')) score += 2;
+    if (vid === "1a86") score += 20; // WCH CH343P / CH340
+    if (text.includes("ch343") || text.includes("ch340")) score += 5;
+    if (text.includes("espressif")) score += 2;
+    if (vid === "303a") score += 2;
+    if (text.includes("usb")) score += 1;
     return score;
   }
 
@@ -68,17 +73,17 @@
           const p = pending;
           pending = null;
           clearTimeout(p.timer);
-          if (!p.quiet) emit('line', line); // 心跳等静默请求不回显
+          if (!p.quiet) emit("line", line); // 心跳等静默请求不回显
           p.resolve(obj);
         } else {
-          emit('line', line);
+          emit("line", line);
         }
       }
     });
-    transport.onError((msg) => emit('error', msg));
+    transport.onError((msg) => emit("error", msg));
     transport.onClose(() => {
-      closeSession('串口已断开');
-      if (!autoConnecting && !choosing) emit('closed'); // 探测过程中的开关端口不算断开
+      closeSession("串口已断开");
+      if (!autoConnecting && !choosing) emit("closed"); // 探测过程中的开关端口不算断开
     });
 
     // 清理会话状态（不主动关端口）
@@ -87,7 +92,7 @@
       activeSession = false;
       if (pending) {
         clearTimeout(pending.timer);
-        pending.reject(new Error(reason || '串口已关闭'));
+        pending.reject(new Error(reason || "串口已关闭"));
         pending = null;
       }
       reader.reset();
@@ -118,14 +123,17 @@
             resolve,
             reject,
             quiet,
-            timer: setTimeout(() => {
-              pending = null;
-              reject(new Error('等待设备响应超时'));
-            }, Math.max(1, timeoutMs)),
+            timer: setTimeout(
+              () => {
+                pending = null;
+                reject(new Error("等待设备响应超时"));
+              },
+              Math.max(1, timeoutMs),
+            ),
           };
           try {
-            if (!quiet) emit('tx', line);
-            transport.write(line + '\n');
+            if (!quiet) emit("tx", line);
+            transport.write(line + "\n");
           } catch (e) {
             clearTimeout(pending.timer);
             pending = null;
@@ -154,8 +162,14 @@
 
         let ok = false;
         try {
-          const res = await request({ cmd: 'ping' }, HEARTBEAT_TIMEOUT_MS, { quiet: true });
-          ok = !!(res && res.ok === true && res.product === window.MidiProtocol.PRODUCT_ID);
+          const res = await request({ cmd: "ping" }, HEARTBEAT_TIMEOUT_MS, {
+            quiet: true,
+          });
+          ok = !!(
+            res &&
+            res.ok === true &&
+            res.product === window.MidiProtocol.PRODUCT_ID
+          );
         } catch (_) {
           ok = false;
         }
@@ -167,8 +181,8 @@
         if (++heartbeatFails < HEARTBEAT_MAX_FAILS) return;
 
         stopHeartbeat();
-        await closePort('设备无响应');
-        emit('closed');
+        await closePort("设备无响应");
+        emit("closed");
       }, HEARTBEAT_MS);
     }
 
@@ -184,7 +198,7 @@
       try {
         await openPort(id, OPEN_SETTLE_MS);
       } catch (e) {
-        throw probeError('open-failed', `打开串口失败：${e.message || e}`);
+        throw probeError("open-failed", `打开串口失败：${e.message || e}`);
       }
 
       let lastErr = null;
@@ -192,27 +206,27 @@
         const budget = Math.min(PING_TIMEOUT_MS, deadline - Date.now());
         if (budget <= 0) break;
         try {
-          const res = await request({ cmd: 'ping' }, budget, { quiet: true });
+          const res = await request({ cmd: "ping" }, budget, { quiet: true });
           if (window.MidiProtocol.isTargetDevice(res)) return res;
           lastErr = probeError(
-            'non-target',
+            "non-target",
             `设备标识不匹配（收到 ${JSON.stringify(res && res.product)}）`,
           );
         } catch (e) {
-          lastErr = probeError('timeout', '设备没有回应 ping');
+          lastErr = probeError("timeout", "设备没有回应 ping");
         }
         if (attempt + 1 < PING_ATTEMPTS) await sleep(PING_RETRY_MS);
       }
 
-      throw lastErr || probeError('timeout', '探测超时');
+      throw lastErr || probeError("timeout", "探测超时");
     }
 
     // 单次扫描：枚举所有串口，逐个探测。成功即返回；都没找到则返回 ok:false。
     // 调用方（UI 层）会每隔 1 秒再调一次，形成“持续尝试连接”。
     async function autoconnect() {
-      if (activeSession || choosing) return { ok: false, reason: 'busy' };
+      if (activeSession || choosing) return { ok: false, reason: "busy" };
       return exclusive(async () => {
-        if (activeSession || choosing) return { ok: false, reason: 'busy' };
+        if (activeSession || choosing) return { ok: false, reason: "busy" };
         autoConnecting = true;
         try {
           let ports = [];
@@ -224,12 +238,17 @@
           ports.sort((a, b) => portScore(b) - portScore(a));
 
           for (const p of ports) {
-            emit('status', { phase: 'trying', path: p.label || p.id });
+            emit("status", { phase: "trying", path: p.label || p.id });
             try {
               const res = await probe(p.id);
               activeSession = true;
               startHeartbeat();
-              return { ok: true, path: p.label || p.id, product: res.product || '', verbose: res.verbose === true };
+              return {
+                ok: true,
+                path: p.label || p.id,
+                product: res.product || "",
+                verbose: res.verbose === true,
+              };
             } catch (_) {
               await closePort();
             }
@@ -239,15 +258,16 @@
         }
 
         await closePort();
-        return { ok: false, reason: 'not-found' };
+        return { ok: false, reason: "not-found" };
       });
     }
 
     // 需要用户手势的平台（Web Serial）：弹出系统设备选择框并连接。
     // requestPort() 必须在 click 调用栈里执行，所以不能放进 exclusive 里等待。
     async function choosePort() {
-      if (typeof transport.requestPort !== 'function') return { ok: false, reason: 'unsupported' };
-      if (activeSession) return { ok: false, reason: 'already-connected' };
+      if (typeof transport.requestPort !== "function")
+        return { ok: false, reason: "unsupported" };
+      if (activeSession) return { ok: false, reason: "already-connected" };
 
       choosing = true;
       let picked;
@@ -255,11 +275,15 @@
         picked = await transport.requestPort(); // { id, label }，取消则为 null
       } catch (e) {
         choosing = false;
-        return { ok: false, reason: 'picker-failed', error: e.message || String(e) };
+        return {
+          ok: false,
+          reason: "picker-failed",
+          error: e.message || String(e),
+        };
       }
       if (!picked) {
         choosing = false;
-        return { ok: false, reason: 'canceled' };
+        return { ok: false, reason: "canceled" };
       }
 
       // 等已在进行的后台探测结束后再独占端口，避免它在探测窗口里把端口关掉。
@@ -267,15 +291,29 @@
         autoConnecting = true;
         try {
           if (activeSession) {
-            return { ok: true, path: picked.label || picked.id, product: '', reason: 'already-connected' };
+            return {
+              ok: true,
+              path: picked.label || picked.id,
+              product: "",
+              reason: "already-connected",
+            };
           }
           const res = await probe(picked.id);
           activeSession = true;
           startHeartbeat();
-          return { ok: true, path: picked.label || picked.id, product: res.product || '', verbose: res.verbose === true };
+          return {
+            ok: true,
+            path: picked.label || picked.id,
+            product: res.product || "",
+            verbose: res.verbose === true,
+          };
         } catch (e) {
           await closePort();
-          return { ok: false, reason: e.code || 'not-target', error: e.message || String(e) };
+          return {
+            ok: false,
+            reason: e.code || "not-target",
+            error: e.message || String(e),
+          };
         } finally {
           choosing = false;
           autoConnecting = false;
@@ -285,8 +323,8 @@
 
     // 主动断开：设备重启或用户完成复位引导后，用它立刻让 UI 进入重新查找流程
     async function disconnect() {
-      await closePort('主动断开');
-      emit('closed');
+      await closePort("主动断开");
+      emit("closed");
     }
 
     return {

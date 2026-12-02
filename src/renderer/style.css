@@ -208,9 +208,11 @@ button.attention {
   0% {
     box-shadow: 0 0 0 0 rgba(79, 140, 255, 0.55);
   }
+
   70% {
     box-shadow: 0 0 0 9px rgba(79, 140, 255, 0);
   }
+
   100% {
     box-shadow: 0 0 0 0 rgba(79, 140, 255, 0);
   }
