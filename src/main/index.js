@@ -1,6 +1,17 @@
 const { app, BrowserWindow, dialog, session } = require("electron");
 const path = require("path");
 
+// 窗口外观集中在这里，调整时不用翻 createWindow()。
+// backgroundColor 必须在此指定（首帧 CSS 还没加载），值需与 style.css 的 --bg 一致。
+const WINDOW_CONFIG = Object.freeze({
+  WIDTH: 1080,
+  HEIGHT: 760,
+  TITLE: "Pocket Master Custom Control",
+  BACKGROUND: "#14161a",
+  ICON: path.join(__dirname, "..", "assets", "icon.png"),
+  PAGE: path.join(__dirname, "..", "renderer", "index.html"),
+});
+
 let win = null;
 
 // 渲染进程直接用 Web Serial（navigator.serial），与浏览器版共用同一套传输层，
@@ -42,14 +53,14 @@ function setupSerialAccess() {
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1080,
-    height: 760,
+    width: WINDOW_CONFIG.WIDTH,
+    height: WINDOW_CONFIG.HEIGHT,
     center: true,
     resizable: false,
     autoHideMenuBar: true,
-    title: "Pocket Master Custom Control",
-    icon: path.join(__dirname, "..", "assets", "icon.png"),
-    backgroundColor: "#14161a",
+    title: WINDOW_CONFIG.TITLE,
+    icon: WINDOW_CONFIG.ICON,
+    backgroundColor: WINDOW_CONFIG.BACKGROUND,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -57,7 +68,7 @@ function createWindow() {
     },
   });
   // file:// 在 Electron 里属于安全上下文，Web Serial 可直接用
-  win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
+  win.loadFile(WINDOW_CONFIG.PAGE);
 }
 
 app.whenReady().then(() => {

@@ -11,6 +11,9 @@
 // 通过 window.MidiCore.createClient() 提供会话层工厂，UI 层只需依赖这一个对象。
 // 包一层 IIFE，避免与其他以 <script> 方式共存的模块发生顶层名字冲突。
 (function () {
+  // 端口评分与传输层标签共用协议层的 DEVICE.VENDORS，改硬件只改 src/core/protocol.js 的 DEVICE
+  const { VENDORS } = window.MidiProtocol.DEVICE;
+
   // CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开串口时可能使 ESP32 复位，留出稳定时间
   const OPEN_SETTLE_MS = 900;
   const PING_TIMEOUT_MS = 1500; // 单条 ping 等待响应的超时
@@ -24,17 +27,17 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  // 本设备走 CH343P（VID 1a86）的 UART0；其他端口保留低权重，
+  // 按 DEVICE.VENDORS 的权重给端口打分；其他端口保留低权重，
   // 因为真正的设备校验靠 ping 响应里的 product，排序只影响尝试顺序。
   function portScore(p) {
     const text =
       `${p.manufacturer || ""} ${p.label || ""} ${p.pnpId || ""}`.toLowerCase();
     const vid = String(p.vendorId || "").toLowerCase();
     let score = 0;
-    if (vid === "1a86") score += 20; // WCH CH343P / CH340
-    if (text.includes("ch343") || text.includes("ch340")) score += 5;
-    if (text.includes("espressif")) score += 2;
-    if (vid === "303a") score += 2;
+    for (const v of VENDORS) {
+      if (vid === v.hex) score += v.vidScore;
+      if (v.hints.some((h) => text.includes(h))) score += v.hintScore;
+    }
     if (text.includes("usb")) score += 1;
     return score;
   }
@@ -165,11 +168,7 @@
           const res = await request({ cmd: "ping" }, HEARTBEAT_TIMEOUT_MS, {
             quiet: true,
           });
-          ok = !!(
-            res &&
-            res.ok === true &&
-            res.product === window.MidiProtocol.PRODUCT_ID
-          );
+          ok = window.MidiProtocol.isTargetDevice(res);
         } catch (_) {
           ok = false;
         }
@@ -264,10 +263,10 @@
 
     // 需要用户手势的平台（Web Serial）：弹出系统设备选择框并连接。
     // requestPort() 必须在 click 调用栈里执行，所以不能放进 exclusive 里等待。
+    // 已连接时同样允许调用：用于电脑上插了多个设备时手动切换，probe() 内部会先关闭旧端口。
     async function choosePort() {
       if (typeof transport.requestPort !== "function")
         return { ok: false, reason: "unsupported" };
-      if (activeSession) return { ok: false, reason: "already-connected" };
 
       choosing = true;
       let picked;
@@ -290,14 +289,7 @@
       return exclusive(async () => {
         autoConnecting = true;
         try {
-          if (activeSession) {
-            return {
-              ok: true,
-              path: picked.label || picked.id,
-              product: "",
-              reason: "already-connected",
-            };
-          }
+          // probe() 里的 openPort() 会先 closePort()，所以已连接的旧会话会在此被替换。
           const res = await probe(picked.id);
           activeSession = true;
           startHeartbeat();
@@ -308,6 +300,7 @@
             verbose: res.verbose === true,
           };
         } catch (e) {
+          // 切换失败时旧会话已被 probe() 关闭，交给 UI 回到未连接并重新扫描。
           await closePort();
           return {
             ok: false,

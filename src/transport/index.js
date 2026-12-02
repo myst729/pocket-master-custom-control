@@ -12,7 +12,8 @@
 //
 // 包一层 IIFE，避免与其他以 <script> 方式共存的模块发生顶层名字冲突。
 (function () {
-  const BAUD_RATE = 115200;
+  // 硬件标识（VID / 芯片名 / 波特率）统一由协议层提供，改硬件只改 src/core/protocol.js 的 DEVICE
+  const { BAUD_RATE, VENDORS } = window.MidiProtocol.DEVICE;
   const OPEN_TIMEOUT_MS = 3000; // 打开端口本身的超时
 
   // Electron 主进程已在 session 上用 setDevicePermissionHandler 对所有 serial 设备
@@ -50,13 +51,13 @@
     let decoder = null;
     let writeChain = Promise.resolve();
 
+    // 用 DEVICE.VENDORS 匹配 VID 生成标签；未收录的 VID 仍按通用串口显示
     function labelOf(p) {
       const info = (p && p.getInfo && p.getInfo()) || {};
-      if (info.usbVendorId === 0x303a)
-        return `ESP32 串口 (${hex(info.usbVendorId)}:${hex(info.usbProductId)})`;
-      if (info.usbVendorId)
-        return `串口 (${hex(info.usbVendorId)}:${hex(info.usbProductId)})`;
-      return "串口设备";
+      if (!info.usbVendorId) return "串口设备";
+      const vendor = VENDORS.find((v) => v.vid === info.usbVendorId);
+      const name = vendor ? vendor.label : "串口";
+      return `${name} (${hex(info.usbVendorId)}:${hex(info.usbProductId)})`;
     }
 
     function ensureId(p) {

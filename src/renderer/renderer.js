@@ -1,87 +1,13 @@
 const KEY_COUNT = 8;
-const TOGGLE_VALUE = 255; // 与固件约定的“切换”标记：每次触发在 0 / 127 之间翻转
 const FIXED_CHANNEL = 1; // UI 不展示通道，统一使用通道 1
-const HEART_BEAT_MS = 1000; // 心跳间隔
+const SCAN_INTERVAL_MS = 1000; // 查找设备的扫描间隔（会话层心跳另有 2s 间隔）
 const NOT_FOUND_MS = 10000; // 超过这个时间还没找到就提示“未找到设备”（但继续重试）
 const LOG_SWITCH_DEFAULT = false; // 日志默认开关
 const MAX_LOG_LINES = 300; // 日志环形缓冲上限，DOM 与内存都按这个数量裁剪
 
-const onOff = (off = "关", on = "开") => [
-  { value: 0, label: off },
-  { value: 127, label: on },
-  { value: TOGGLE_VALUE, label: "切换" },
-];
-
-// 没有 values/range 的 CC 表示“取值无意义”（范围内任意值效果相同），UI 不展示取值控件，统一发送 0
-const CC_TABLE = [
-  {
-    cc: 1,
-    name: "预设选择",
-    values: [
-      ...Array.from({ length: 50 }, (_, i) => ({
-        value: i + 1,
-        label: `P${String(i + 1).padStart(2, "0")}`,
-      })),
-      ...Array.from({ length: 50 }, (_, i) => ({
-        value: i + 51,
-        label: `F${String(i + 1).padStart(2, "0")}`,
-      })),
-    ],
-  },
-  { cc: 6, name: "总音量", range: [0, 100] },
-  { cc: 7, name: "预设音量", range: [0, 100] },
-  { cc: 22, name: "预设组 -" },
-  { cc: 23, name: "预设组 +" },
-  { cc: 24, name: "预设 -" },
-  { cc: 25, name: "预设 +" },
-  { cc: 43, name: "NR 模块开关", values: onOff() },
-  { cc: 44, name: "FX1 模块开关", values: onOff() },
-  { cc: 45, name: "DRV 模块开关", values: onOff() },
-  { cc: 46, name: "AMP 模块开关", values: onOff() },
-  { cc: 47, name: "IR 模块开关", values: onOff() },
-  { cc: 48, name: "EQ 模块开关", values: onOff() },
-  { cc: 49, name: "FX2 模块开关", values: onOff() },
-  { cc: 50, name: "DLY 模块开关", values: onOff() },
-  { cc: 51, name: "RVB 模块开关", values: onOff() },
-  { cc: 58, name: "调音表开关", values: onOff() },
-  { cc: 59, name: "乐句循环器开关", values: onOff() },
-  { cc: 60, name: "乐句循环器录制" },
-  { cc: 62, name: "乐句循环器播放 / 停止", values: onOff("停止", "播放") },
-  { cc: 64, name: "清空乐句" },
-  { cc: 65, name: "乐句循环器录制音量", range: [0, 100] },
-  { cc: 66, name: "乐句循环器播放音量", range: [0, 100] },
-  { cc: 67, name: "乐句循环器位置", values: onOff("后置", "前置") },
-  { cc: 92, name: "鼓机界面开关", values: onOff() },
-  { cc: 93, name: "鼓机播放 / 停止", values: onOff("停止", "播放") },
-  {
-    cc: 94,
-    name: "鼓机节奏型",
-    values: [
-      "1/4",
-      "2/4",
-      "3/4",
-      "4/4",
-      "5/4",
-      "6/4",
-      "7/4",
-      "6/8",
-      "7/8",
-      "9/8",
-    ].map((label, i) => ({ value: i, label })),
-  },
-  { cc: 95, name: "鼓机音量", range: [0, 100] },
-];
-
-const CC_BY_NUMBER = new Map(CC_TABLE.map((item) => [item.cc, item]));
-
-// 每个 CC 的取值控件类型：'select' 下拉 / 'range' 滑块 / 'none' 无控件（固定发 0）
-function ccControlKind(cc) {
-  const item = CC_BY_NUMBER.get(cc);
-  if (!item) return "none";
-  if (Array.isArray(item.range)) return "range";
-  if (Array.isArray(item.values)) return "select";
-  return "none";
-}
+// 设备 CC 数据与“切换”标记由协议层统一提供（见 src/core/protocol.js）
+const { TOGGLE_VALUE, CC_TABLE, CC_BY_NUMBER, ccControlKind } =
+  window.MidiProtocol;
 
 // 传输层统一走 Web Serial：Electron 与浏览器都用 navigator.serial。
 // 不支持（非桌面 Chrome/Edge、非安全上下文）时为 null。
@@ -182,7 +108,7 @@ function setLogEnabled(value) {
   if (!logOn) el.log.replaceChildren(); // 隐藏时释放 DOM，历史仍在 logLines 里
 }
 
-// 固件扫描详细日志开关：由日志区按钮通过串口命令切换，默认关闭。
+// 固件扫描开关：由日志区按钮通过串口命令切换，默认关闭。
 // 设备重启后固件会回到默认状态，断连时这里同步复位。
 let verboseOn = false;
 
@@ -369,7 +295,7 @@ function buildRows() {
     valueRangeWrap.append(valueRange, valueRangeNum);
     const valueNA = document.createElement("span");
     valueNA.className = "na";
-    valueNA.textContent = ""; //'—';
+    valueNA.textContent = "";
     tdValue.append(valueSelect, valueRangeWrap, valueNA);
     tr.appendChild(tdValue);
 
@@ -510,6 +436,16 @@ function setDisconnected() {
   refreshDirty();
 }
 
+// 连接成功后的统一状态更新：自动扫描与手选设备两条路径共用。
+function markConnected(res) {
+  connected = true;
+  el.portBtn.classList.remove("attention");
+  setStatus("on", "设备已连接");
+  setConfigEnabled(true);
+  if (typeof res.verbose === "boolean") setVerboseState(res.verbose);
+  log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
+}
+
 // 持续查找设备：每 1 秒扫描一次串口，连上即停止；断开后由 onClosed 重新启动。
 async function connectLoop() {
   if (connecting || !api) return;
@@ -520,7 +456,7 @@ async function connectLoop() {
     while (!connected) {
       // Web Serial 的系统选择框必须保持前台，期间暂停后台扫描与状态刷新
       if (picking || Date.now() < statusHoldUntil) {
-        await sleep(HEART_BEAT_MS);
+        await sleep(SCAN_INTERVAL_MS);
         continue;
       }
       if (Date.now() - searchStartedAt < NOT_FOUND_MS) {
@@ -541,48 +477,39 @@ async function connectLoop() {
       }
 
       if (res && res.ok) {
-        connected = true;
-        el.portBtn.classList.remove("attention");
-        // setStatus('on', `已连接 ${res.path}`);
-        setStatus("on", "设备已连接");
-        setConfigEnabled(true);
-        if (typeof res.verbose === "boolean") setVerboseState(res.verbose);
-        log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
+        markConnected(res);
         await doGet(true);
         break;
       }
 
-      await sleep(HEART_BEAT_MS);
+      await sleep(SCAN_INTERVAL_MS);
     }
   } finally {
     connecting = false;
   }
 }
 
-// Web 版首次需要用户手动授权：必须由点击事件直接触发（浏览器要求用户手势）
+// Web 版选择设备：必须由点击事件直接触发（浏览器要求用户手势）。
+// 已连接时同样可用——电脑上插了多个设备时，用它手动切换到另一台。
 async function connectByUserGesture() {
-  if (!api || connected || picking) return;
+  if (!api || picking) return;
   picking = true;
   setStatus("busy", "等待选择设备…");
   try {
     const res = await api.choosePort();
     if (res && res.ok) {
-      connected = true;
-      el.portBtn.classList.remove("attention");
-      setStatus("on", "设备已连接");
-      setConfigEnabled(true);
-      if (typeof res.verbose === "boolean") setVerboseState(res.verbose);
-      log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
+      markConnected(res);
       await doGet(true);
       connectLoop(); // 若查找循环已退出，这里重新启动（connected=true 会立刻结束）
       return;
     }
-    if (res && res.reason === "canceled") {
-      setStatus("err", "已取消选择");
-      return;
-    }
-    if (res && res.reason === "already-connected") {
-      connected = true;
+    const reason = res && res.reason;
+    if (reason === "canceled") {
+      // 取消选择框时会话层没动过端口，保持原来的连接状态
+      setStatus(
+        connected ? "on" : "err",
+        connected ? "设备已连接" : "已取消选择",
+      );
       return;
     }
     // 以前任何探测失败都被报成“不是本项目的固件”，实际还包括串口打不开、
@@ -595,16 +522,23 @@ async function connectByUserGesture() {
       "picker-failed": "设备选择失败",
       unsupported: "当前环境不支持选择设备",
     };
-    const reason = res && res.reason;
     const detail = res && res.error ? res.error : "";
     log(
       `连接失败（${reason || "unknown"}）${detail ? "：" + detail : ""}`,
       "err",
     );
+    // 只有真正进入探测流程才会关闭旧会话；选择框阶段就失败时要保持原连接。
+    const sessionClosed = !["unsupported", "picker-failed"].includes(reason);
+    if (sessionClosed) {
+      setDisconnected();
+      connectLoop(); // 旧会话已关闭，恢复后台扫描（statusHoldUntil 过后开始）
+    }
     setStatus("err", messages[reason] || "连接失败，请重试");
     statusHoldUntil = Date.now() + 4000;
   } catch (e) {
     log("选择设备失败: " + e.message, "err");
+    setDisconnected();
+    connectLoop();
     setStatus("err", "选择设备失败");
     statusHoldUntil = Date.now() + 4000;
   } finally {
@@ -645,7 +579,7 @@ async function doPing(quiet) {
 
 // 切换固件扫描详细日志：只改运行时标志，不写 NVS、不重启设备。
 async function doSetVerbose() {
-  await run("详细日志", async () => {
+  await run("verbose", async () => {
     const next = !verboseOn;
     const res = await api.request({ cmd: "verbose", on: next });
     if (res && res.ok && typeof res.on === "boolean") {
@@ -677,8 +611,8 @@ async function doGet(quiet) {
 
 async function doReset() {
   const ok = await confirmModal(
-    "确定恢复默认配置？该操作会重置设备内已保存的按键设置，新配置将立即生效。",
-    { title: "恢复默认", okText: "恢复默认", danger: true },
+    "确定要恢复默认的按键配置？该操作会重置设备内已保存的按键功能，新配置将立即生效。",
+    { title: "恢复默认配置", okText: "恢复默认", danger: true },
   );
   if (!ok) return;
   return run("reset", async () => {
@@ -716,12 +650,12 @@ async function doReset() {
 // 如需连按键配置一起恢复默认，固件侧另有 factory 命令（当前 UI 未暴露）。
 async function doClearDeviceInfo() {
   const ok = await confirmModal(
-    "确定清除配对信息？该操作会删除设备已学习的 Pocket Master 蓝牙地址，设备将自动重启并重新按名称搜索 Pocket Master。已保存的按键配置不受影响。",
+    "确定要清除配对信息？该操作会删除设备已配对的 Pocket Master 蓝牙地址，设备将自动重启并重新搜索附近的 Pocket Master 蓝牙信号。已保存的按键配置不受影响。",
     { title: "清除配对信息", okText: "清除", danger: true },
   );
   if (!ok) return;
 
-  return run("清除配对信息", async () => {
+  return run("forget", async () => {
     const res = await api.request({ cmd: "forget" }, 3000);
     if (!res || !res.ok) {
       log(

@@ -1,6 +1,6 @@
 // 本地开发用的静态服务器（零依赖）。
 // Web Serial 要求安全上下文，file:// 不可用，所以走 http://localhost。
-// 用法：npm run dev:web，然后浏览器打开 http://localhost:5173/
+// 用法：npm run dev，然后浏览器打开 http://localhost:5173/
 
 const http = require("http");
 const fs = require("fs");
