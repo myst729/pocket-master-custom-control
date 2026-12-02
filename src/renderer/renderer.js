@@ -4,7 +4,7 @@ const FIXED_CHANNEL = 1; // UI 不展示通道，统一使用通道 1
 const HEART_BEAT_MS = 1000; // 心跳间隔
 const NOT_FOUND_MS = 10000; // 超过这个时间还没找到就提示“未找到设备”（但继续重试）
 const LOG_SWITCH_DEFAULT = false; // 日志默认开关
-const MAX_LOG_LINES = 300; // 日志最多保留多少行，防止长时间运行后 DOM 膨胀卡死
+const MAX_LOG_LINES = 300; // 日志环形缓冲上限，DOM 与内存都按这个数量裁剪
 
 const onOff = (off = '关', on = '开') => [
   { value: 0, label: off },
@@ -86,6 +86,7 @@ const el = {
   logCard: document.getElementById('logCard'),
   logBtn: document.getElementById('logBtn'),
   clearLogBtn: document.getElementById('clearLogBtn'),
+  verboseBtn: document.getElementById('verboseBtn'),
   modal: document.getElementById('modal'),
   modalTitle: document.getElementById('modalTitle'),
   modalText: document.getElementById('modalText'),
@@ -134,11 +135,45 @@ function confirmModal(text, { title = '确认操作', okText = '确定', danger 
 // 日志开关：右上角“日志”按钮切换，默认关闭
 let logOn = LOG_SWITCH_DEFAULT;
 
+// 无论日志面板是否展开，都在内存里保留最近 MAX_LOG_LINES 行。
+// 面板只控制“是否渲染到 DOM”：关闭时不碰 DOM，打开时一次性回填历史。
+const logLines = [];
+
+function createLogElement(entry) {
+  const line = document.createElement('div');
+  line.className = 'log-line' + (entry.cls ? ' ' + entry.cls : '');
+  line.textContent = `[${entry.ts}] ${entry.text}`;
+  return line;
+}
+
+function renderLogBuffer() {
+  const frag = document.createDocumentFragment();
+  for (const entry of logLines) frag.appendChild(createLogElement(entry));
+  el.log.replaceChildren(frag);
+  el.log.scrollTop = el.log.scrollHeight;
+}
+
 function setLogEnabled(value) {
+  const wasOn = logOn;
   logOn = !!value;
   el.logCard.hidden = !logOn;
   el.logBtn.classList.toggle('active', logOn);
+  if (logOn && !wasOn) renderLogBuffer();
+  if (!logOn) el.log.replaceChildren(); // 隐藏时释放 DOM，历史仍在 logLines 里
 }
+
+// 固件扫描详细日志开关：由日志区按钮通过串口命令切换，默认关闭。
+// 设备重启后固件会回到默认状态，断连时这里同步复位。
+let verboseOn = false;
+
+function setVerboseState(value) {
+  verboseOn = !!value;
+  el.verboseBtn.textContent = `详细日志：${verboseOn ? '开' : '关'}`;
+  el.verboseBtn.classList.toggle('active', verboseOn);
+  el.verboseBtn.setAttribute('aria-pressed', String(verboseOn));
+}
+
+setVerboseState(false);
 
 // 也可以在 DevTools 控制台执行 `logEnabled = true` 打开
 Object.defineProperty(window, 'logEnabled', {
@@ -147,16 +182,20 @@ Object.defineProperty(window, 'logEnabled', {
 });
 
 setLogEnabled(logOn);
+renderLogBuffer();
 
 function log(text, cls) {
-  // 日志默认关闭时完全不碰 DOM：固件的 BLE 扫描日志会持续刷屏，
-  // 以前即使隐藏了日志卡片也一直在 appendChild，长时间运行后页面会卡死。
+  const entry = {
+    ts: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    text,
+    cls,
+  };
+  logLines.push(entry);
+  if (logLines.length > MAX_LOG_LINES) logLines.shift();
+
+  // 面板关闭时不碰 DOM：固件刷屏日志不会拖慢页面，历史已经进上面的环形缓冲。
   if (!logOn) return;
-  const line = document.createElement('div');
-  line.className = 'log-line' + (cls ? ' ' + cls : '');
-  const ts = new Date().toLocaleTimeString('zh-CN', { hour12: false });
-  line.textContent = `[${ts}] ${text}`;
-  el.log.appendChild(line);
+  el.log.appendChild(createLogElement(entry));
   while (el.log.childElementCount > MAX_LOG_LINES) el.log.removeChild(el.log.firstChild);
   el.log.scrollTop = el.log.scrollHeight;
 }
@@ -173,7 +212,9 @@ function classifyLogLine(text) {
 
 if (api) {
   api.onTx((line) => log('TX ' + line, 'tx'));
-  api.onLine((line) => {
+  api.onLine((rawLine) => {
+    // 串口行理论上已被协议层 trim，这里再做一次归一化，避免个别固件日志带前导空格
+    const line = rawLine.trimStart();
     const isProtocol = line.startsWith('{') && line.includes('"ok"');
     if (isProtocol) {
       log('RX ' + line, 'rx');
@@ -384,7 +425,7 @@ function blankRows() {
 }
 
 function setConfigEnabled(value) {
-  for (const b of [el.pingBtn, el.getBtn, el.resetBtn, el.factoryBtn, el.saveBtn]) b.disabled = !value;
+  for (const b of [el.pingBtn, el.getBtn, el.resetBtn, el.factoryBtn, el.saveBtn, el.verboseBtn]) b.disabled = !value;
   for (const row of rows) {
     row.cc.disabled = !value;
     row.valueSelect.disabled = !value;
@@ -398,6 +439,7 @@ function setDisconnected() {
   deviceKeys = [];
   setStatus('busy', '正在查找设备…');
   setConfigEnabled(false);
+  setVerboseState(false); // 固件重启后会回到默认关闭，按钮状态跟着复位
   blankRows();
   refreshDirty();
 }
@@ -438,6 +480,7 @@ async function connectLoop() {
         // setStatus('on', `已连接 ${res.path}`);
         setStatus('on', '设备已连接');
         setConfigEnabled(true);
+        if (typeof res.verbose === 'boolean') setVerboseState(res.verbose);
         log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
         await doGet(true);
         break;
@@ -462,6 +505,7 @@ async function connectByUserGesture() {
       el.portBtn.classList.remove('attention');
       setStatus('on', '设备已连接');
       setConfigEnabled(true);
+      if (typeof res.verbose === 'boolean') setVerboseState(res.verbose);
       log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
       await doGet(true);
       connectLoop(); // 若查找循环已退出，这里重新启动（connected=true 会立刻结束）
@@ -520,10 +564,26 @@ async function doPing(quiet) {
   return run('ping', async () => {
     const res = await api.request({ cmd: 'ping' });
     if (res && res.ok) {
+      if (typeof res.verbose === 'boolean') setVerboseState(res.verbose);
       if (!quiet) log(`设备在线: ${res.product}`);
       return res;
     }
     log('ping 无有效响应', 'err');
+    return null;
+  });
+}
+
+// 切换固件扫描详细日志：只改运行时标志，不写 NVS、不重启设备。
+async function doSetVerbose() {
+  await run('详细日志', async () => {
+    const next = !verboseOn;
+    const res = await api.request({ cmd: 'verbose', on: next });
+    if (res && res.ok && typeof res.on === 'boolean') {
+      setVerboseState(res.on);
+      log(`固件扫描详细日志已${res.on ? '打开' : '关闭'}（无需重启）`);
+      return res;
+    }
+    log('详细日志切换失败: ' + (res && res.error ? res.error : '无有效响应'), 'err');
     return null;
   });
 }
@@ -649,7 +709,11 @@ el.getBtn.addEventListener('click', () => doGet(false));
 el.resetBtn.addEventListener('click', doReset);
 el.factoryBtn.addEventListener('click', doClearDeviceInfo);
 el.saveBtn.addEventListener('click', doSave);
-el.clearLogBtn.addEventListener('click', () => el.log.replaceChildren());
+el.clearLogBtn.addEventListener('click', () => {
+  logLines.length = 0;
+  el.log.replaceChildren();
+});
+el.verboseBtn.addEventListener('click', doSetVerbose);
 el.logBtn.addEventListener('click', () => setLogEnabled(!logOn));
 el.portBtn.addEventListener('click', connectByUserGesture);
 

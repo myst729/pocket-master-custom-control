@@ -229,7 +229,7 @@
               const res = await probe(p.id);
               activeSession = true;
               startHeartbeat();
-              return { ok: true, path: p.label || p.id, product: res.product || '' };
+              return { ok: true, path: p.label || p.id, product: res.product || '', verbose: res.verbose === true };
             } catch (_) {
               await closePort();
             }
@@ -272,7 +272,7 @@
           const res = await probe(picked.id);
           activeSession = true;
           startHeartbeat();
-          return { ok: true, path: picked.label || picked.id, product: res.product || '' };
+          return { ok: true, path: picked.label || picked.id, product: res.product || '', verbose: res.verbose === true };
         } catch (e) {
           await closePort();
           return { ok: false, reason: e.code || 'not-target', error: e.message || String(e) };
