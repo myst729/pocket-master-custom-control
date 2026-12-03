@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 
+<!-- ==========================================================================
+     页面元信息：CSP 只放行同源脚本/样式与 data URI 图片（内联 favicon 依赖后者）
+     ========================================================================== -->
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
@@ -11,6 +14,10 @@
 </head>
 
 <body>
+  <!-- ==========================================================================
+       顶栏：串口连接状态 + 日志开关；浏览器版才显示「选择设备」
+       对应样式：style.css「顶栏 header」
+       ========================================================================== -->
   <header>
     <section class="bar">
       <div class="row">
@@ -23,7 +30,12 @@
     </section>
   </header>
 
+  <!-- ==========================================================================
+       主区：标题 → 操作区 → 按键表 → 日志区，按此顺序纵向排列
+       对应样式：style.css「主区 main」「卡片通用样式」及后续各区块
+       ========================================================================== -->
   <main>
+    <!-- 标题与源码入口：title-row 在样式表里与 .row 共用声明 -->
     <div class="page-title">
       <div class="title-row">
         <h1>Pocket Master Custom Control</h1>
@@ -35,9 +47,9 @@
           </svg>
         </a>
       </div>
-      <!-- <p>配置 ESP32-C3 蓝牙控制器的 8 个自定义按键</p> -->
     </div>
 
+    <!-- 操作区：读取 / 保存 / 恢复默认 / 清除配对信息，保存后自动 reload -->
     <section class="card">
       <div class="row">
         <button id="pingBtn" hidden disabled>Ping</button>
@@ -53,6 +65,7 @@
         对照表。<strong>保存后配置立即生效</strong>，无需重启设备。</p>
     </section>
 
+    <!-- 按键定义区：表头固定，8 行由 renderer.js 的 buildRows() 生成 -->
     <section class="card">
       <table id="keyTable">
         <thead>
@@ -66,6 +79,7 @@
       </table>
     </section>
 
+    <!-- 日志区：默认隐藏，由右上角「日志」按钮切换；详细日志开关在运行时控制固件 -->
     <section id="logCard" class="card log-card" hidden>
       <div class="row">
         <h2>日志</h2>
@@ -77,6 +91,36 @@
     </section>
   </main>
 
+  <!-- ==========================================================================
+       实物按键位置示意图：一份模板，8 行共用，克隆后只高亮对应编号
+       下排左→右为 1–4，上排左→右为 5–8
+       ========================================================================== -->
+  <template id="keyMapTpl">
+    <svg class="keymap" viewBox="31 8 114 68" width="114" height="68" aria-hidden="true">
+      <rect class="keymap-body" x="32" y="9" width="112" height="66" rx="8" />
+      <circle class="keymap-key k5" cx="48" cy="28" r="11" />
+      <text class="keymap-num n5" x="48" y="28">5</text>
+      <circle class="keymap-key k6" cx="74" cy="28" r="11" />
+      <text class="keymap-num n6" x="74" y="28">6</text>
+      <circle class="keymap-key k7" cx="100" cy="28" r="11" />
+      <text class="keymap-num n7" x="100" y="28">7</text>
+      <circle class="keymap-key k8" cx="126" cy="28" r="11" />
+      <text class="keymap-num n8" x="126" y="28">8</text>
+      <circle class="keymap-key k1" cx="48" cy="56" r="11" />
+      <text class="keymap-num n1" x="48" y="56">1</text>
+      <circle class="keymap-key k2" cx="74" cy="56" r="11" />
+      <text class="keymap-num n2" x="74" y="56">2</text>
+      <circle class="keymap-key k3" cx="100" cy="56" r="11" />
+      <text class="keymap-num n3" x="100" y="56">3</text>
+      <circle class="keymap-key k4" cx="126" cy="56" r="11" />
+      <text class="keymap-num n4" x="126" y="56">4</text>
+    </svg>
+  </template>
+
+  <!-- ==========================================================================
+       确认弹窗：恢复默认 / 清除配对信息前的二次确认
+       对应样式：style.css「确认弹窗 .modal」
+       ========================================================================== -->
   <div id="modal" class="modal" hidden>
     <div class="modal-box">
       <h2 id="modalTitle">确认操作</h2>
@@ -88,6 +132,10 @@
     </div>
   </div>
 
+  <!-- ==========================================================================
+       脚本按依赖顺序加载：protocol → client → transport → renderer（最后消费前三者）
+       构建时四个标签会合并为一个 app.<hash>.js
+       ========================================================================== -->
   <script src="../core/protocol.js"></script>
   <script src="../core/client.js"></script>
   <script src="../transport/index.js"></script>

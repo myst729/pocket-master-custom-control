@@ -25,6 +25,7 @@ const el = {
   saveBtn: document.getElementById("saveBtn"),
   dirtyHint: document.getElementById("dirtyHint"),
   keyBody: document.getElementById("keyBody"),
+  keyMapTpl: document.getElementById("keyMapTpl"),
   log: document.getElementById("log"),
   logCard: document.getElementById("logCard"),
   logBtn: document.getElementById("logBtn"),
@@ -269,7 +270,22 @@ function buildRows() {
     const tr = document.createElement("tr");
 
     const tdKey = document.createElement("td");
-    tdKey.textContent = "KEY" + (i + 1);
+    const keyLabel = document.createElement("span");
+    keyLabel.textContent = "KEY" + (i + 1);
+    const help = document.createElement("span");
+    help.className = "key-help";
+    help.tabIndex = 0;
+    help.setAttribute("role", "img");
+    help.setAttribute("aria-label", `KEY${i + 1} 在实物上的位置`);
+    help.textContent = "?";
+    const tip = document.createElement("span");
+    tip.className = "key-help-tip";
+    tip.appendChild(el.keyMapTpl.content.cloneNode(true));
+    const keyNum = i + 1;
+    tip.querySelector(`.k${keyNum}`).classList.add("active");
+    tip.querySelector(`.n${keyNum}`).classList.add("active");
+    help.appendChild(tip);
+    tdKey.append(keyLabel, help);
     tr.appendChild(tdKey);
 
     const tdCc = document.createElement("td");

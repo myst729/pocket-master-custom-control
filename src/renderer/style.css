@@ -2,6 +2,7 @@
    主题变量与全局基础
    所有颜色集中在这里：基色存 RGB 通道，透明变体用 rgba(var(--x-rgb), a) 派生，
    将来换配色只需改对应的通道/色值一行，不必翻遍样式表找字面色。
+   规则集内属性按功能分组排列：定位 → 布局/尺寸 → 边框/背景 → 排版 → 视觉/动画 → 交互。
    ========================================================================== */
 :root {
   /* 表面与文字 */
@@ -51,7 +52,9 @@
   --shadow: rgba(0, 0, 0, 0.5);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -60,18 +63,29 @@
   display: none !important;
 }
 
+html {
+  height: 100%;
+}
+
 body {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
   margin: 0;
   background: var(--bg);
-  color: var(--text);
   font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color: var(--text);
 }
 
 /* 跨区块复用的布局与控件 */
-.row {
+.row,
+.title-row {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.row {
   flex-wrap: wrap;
 }
 
@@ -83,12 +97,12 @@ body {
    按钮
    ========================================================================== */
 button {
-  background: var(--btn-bg);
-  color: var(--text);
+  padding: 6px 14px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 6px 14px;
+  background: var(--btn-bg);
   font: inherit;
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -102,8 +116,8 @@ button:disabled {
 }
 
 button.primary {
-  background: var(--accent);
   border-color: var(--accent);
+  background: var(--accent);
   color: var(--on-accent);
 }
 
@@ -117,29 +131,16 @@ button.ghost.active {
   color: var(--accent);
 }
 
-/* 图标按钮：无边框无底色，仅显示字形 */
-button.icon {
-  padding: 6px 9px;
-  line-height: 1;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-}
-
-button.icon:hover:not(:disabled) {
-  color: var(--text);
-}
-
 /* 警示色：用于恢复默认等破坏性操作 */
 button.danger {
-  background: var(--err-tint);
   border-color: var(--err-border);
+  background: var(--err-tint);
   color: var(--err-text);
 }
 
 button.danger:hover:not(:disabled) {
-  background: var(--err-tint-hover);
   border-color: var(--err);
+  background: var(--err-tint-hover);
 }
 
 /* 首次授权引导：需要用户点“选择设备”时轻微呼吸，连上后移除 */
@@ -148,31 +149,17 @@ button.attention {
   animation: attention 1.8s ease-out infinite;
 }
 
-@keyframes attention {
-  0% {
-    box-shadow: 0 0 0 0 var(--accent-halo);
-  }
-
-  70% {
-    box-shadow: 0 0 0 9px var(--accent-fade);
-  }
-
-  100% {
-    box-shadow: 0 0 0 0 var(--accent-fade);
-  }
-}
-
 /* ==========================================================================
    表单控件：下拉、输入框、滑块
    ========================================================================== */
 select,
 input:not([type="range"]) {
-  background: var(--input-bg);
-  color: var(--text);
+  padding: 6px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  padding: 6px 8px;
+  background: var(--input-bg);
   font: inherit;
+  color: var(--text);
   outline: none;
 }
 
@@ -182,7 +169,7 @@ input:not([type="range"]):focus {
 }
 
 select:disabled,
-input:disabled {
+input:not([type="range"]):disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -220,36 +207,36 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .range-num {
-  width: 30px;
   flex: none;
+  width: 30px;
+  font-variant-numeric: tabular-nums;
   text-align: right;
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ==========================================================================
    顶栏 header —— 连接状态、日志开关
    ========================================================================== */
 header {
-  border-bottom: 1px solid var(--line);
-  background: var(--header-bg);
   position: sticky;
   top: 0;
   z-index: 2;
+  border-bottom: 1px solid var(--line);
+  background: var(--header-bg);
 }
 
 .bar {
-  padding: 12px 16px;
   max-width: 1200px;
   margin: 0 auto;
+  padding: 12px 16px;
 }
 
 .dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: var(--dot-off);
-  flex: none;
 }
 
 .dot.on {
@@ -260,18 +247,12 @@ header {
 .dot.busy {
   background: var(--warn);
   box-shadow: 0 0 6px var(--warn);
-  animation: pulse 1s ease-in-out infinite;
+  animation: blink 1s ease-in-out infinite;
 }
 
 .dot.err {
   background: var(--err);
   box-shadow: 0 0 6px var(--err);
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.2;
-  }
 }
 
 #statusText {
@@ -282,12 +263,13 @@ header {
    主区 main —— 标题
    ========================================================================== */
 main {
-  padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   max-width: 1200px;
   margin: 0 auto;
+  padding: 16px;
+  overflow: hidden;
 }
 
 .page-title {
@@ -295,33 +277,21 @@ main {
 }
 
 .page-title h1 {
+  margin: .25em 0;
   font-size: 2em;
   font-weight: 600;
-  margin: .25em 0;
   letter-spacing: 0.5px;
 }
 
-.page-title p {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 4px 0 0;
-}
-
 /* 标题旁的 GitHub 图标按钮：平时低调灰，悬停变主题蓝 */
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
 a.title-link {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 2em;
   padding: 0.2em;
-  color: var(--muted);
   border-radius: 6px;
+  font-size: 2em;
+  color: var(--muted);
   transition: color 0.15s ease, background 0.15s ease;
 }
 
@@ -330,8 +300,8 @@ a.title-link svg {
 }
 
 a.title-link:hover {
-  color: var(--accent);
   background: var(--accent-tint);
+  color: var(--accent);
 }
 
 a.title-link:focus-visible {
@@ -343,44 +313,43 @@ a.title-link:focus-visible {
    卡片通用样式 —— 操作区、表格、日志共用
    ========================================================================== */
 .card {
-  background: var(--card);
+  padding: 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 14px;
+  background: var(--card);
 }
 
 h2 {
-  font-size: 13px;
   margin: 0;
-  color: var(--muted);
+  font-size: 13px;
   font-weight: 600;
+  color: var(--muted);
 }
 
-.note,
-.hint {
-  color: var(--muted);
+.note {
   margin: 10px 0 0;
   font-size: 12px;
+  color: var(--muted);
 }
 
 /* 说明文字里的外链：融入正文，悬停高亮，右上箭头提示会跳到外部产品页 */
 .note a {
+  border-bottom: 1px dashed var(--link-underline);
   color: var(--link);
   text-decoration: none;
-  border-bottom: 1px dashed var(--link-underline);
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .note a::after {
   content: " ↗";
   font-size: 10px;
-  color: var(--muted);
   vertical-align: 1px;
+  color: var(--muted);
 }
 
 .note a:hover {
-  color: var(--link-hover);
   border-bottom-color: var(--link-hover);
+  color: var(--link-hover);
 }
 
 .note a:hover::after {
@@ -388,36 +357,38 @@ h2 {
 }
 
 .note a:focus-visible {
+  border-radius: 2px;
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 2px;
 }
 
+/* 未保存修改提示：与说明文字同字号，但用警示色且不留上边距 */
 .hint {
-  color: var(--warn);
   margin: 0;
+  font-size: 12px;
+  color: var(--warn);
 }
 
 /* ==========================================================================
    按键表 #keyTable
    ========================================================================== */
 table {
-  width: 100%;
   table-layout: fixed;
+  width: 100%;
   border-collapse: collapse;
 }
 
 th,
 td {
-  text-align: left;
   padding: 8px 10px;
   border-bottom: 1px solid var(--line);
+  text-align: left;
 }
 
 th {
-  color: var(--muted);
-  font-weight: 600;
   font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 tr:last-child td {
@@ -452,20 +423,104 @@ tr.changed td:first-child {
   color: var(--warn);
 }
 
+/* KEY 旁的“?”：悬浮显示该键在实物上的位置 */
+.key-help {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 5px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 10px;
+  line-height: 1;
+  vertical-align: 1px;
+  color: var(--muted);
+  cursor: help;
+  outline: none;
+}
+
+.key-help:hover,
+.key-help:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 外层不另画卡片：SVG 自身已有圆角轮廓，避免双层边框和多余留白 */
+.key-help-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  z-index: 10;
+  display: none;
+  transform: translateX(-50%);
+}
+
+.key-help:hover .key-help-tip,
+.key-help:focus-visible .key-help-tip {
+  display: block;
+}
+
+.keymap {
+  display: block;
+  width: 114px;
+  height: 68px;
+}
+
+.keymap-body {
+  fill: var(--input-bg);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.keymap-key {
+  fill: var(--btn-bg);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+/* 当前键：红色闪烁，区别于蓝色的 UI 强调色 */
+.keymap-key.active {
+  fill: var(--err);
+  stroke: var(--err);
+  animation: blink 0.8s ease-in-out infinite;
+}
+
+.keymap-num {
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: central;
+  fill: var(--text);
+}
+
+.keymap-num.active {
+  font-weight: 600;
+  fill: var(--on-accent);
+}
+
 /* ==========================================================================
    日志区 .log-card
    ========================================================================== */
+/* flex-grow 是相对 main（flex 列）撑高用；内部改为 grid 两行：标题栏 auto，日志 1fr */
+.log-card {
+  display: grid;
+  flex-grow: 1;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+}
+
 .log-card pre {
   margin: 10px 0 0;
-  height: 300px;
-  overflow: auto;
-  background: var(--input-bg);
+  padding: 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 10px;
+  background: var(--input-bg);
   font: 12px/1.6 Consolas, "Courier New", monospace;
   white-space: pre-wrap;
   word-break: break-all;
+  overflow: auto;
 }
 
 /* 协议收发 */
@@ -487,8 +542,8 @@ tr.changed td:first-child {
 
 /* 固件日志按来源分色：版本醒目、配置/电源/BLE 各一色 */
 .log-line.fw {
-  color: var(--log-fw);
   font-weight: 600;
+  color: var(--log-fw);
 }
 
 .log-line.cfg {
@@ -510,9 +565,8 @@ tr.changed td:first-child {
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   background: var(--overlay);
 }
 
@@ -520,9 +574,9 @@ tr.changed td:first-child {
   width: 380px;
   max-width: calc(100% - 40px);
   padding: 18px 20px;
-  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
+  background: var(--card);
   box-shadow: 0 12px 40px var(--shadow);
 }
 
@@ -533,10 +587,35 @@ tr.changed td:first-child {
 
 .modal-box p {
   margin: 0 0 18px;
-  color: var(--muted);
   line-height: 1.6;
+  color: var(--muted);
 }
 
 .modal-actions {
   justify-content: flex-end;
+}
+
+/* ==========================================================================
+   动画（供上方 .dot.busy / .keymap-key.active / button.attention 引用）
+   ========================================================================== */
+/* 状态点忙碌与当前键高亮共用：同一透明度节奏，频率由调用处各自指定 */
+@keyframes blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+/* 首次授权引导：蓝色光晕向外扩散后淡出 */
+@keyframes attention {
+  0% {
+    box-shadow: 0 0 0 0 var(--accent-halo);
+  }
+
+  70% {
+    box-shadow: 0 0 0 9px var(--accent-fade);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 var(--accent-fade);
+  }
 }
