@@ -78,8 +78,7 @@ body {
 }
 
 /* 跨区块复用的布局与控件 */
-.row,
-.title-row {
+.row {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -283,28 +282,35 @@ main {
   letter-spacing: 0.5px;
 }
 
-/* 标题旁的 GitHub 图标按钮：平时低调灰，悬停变主题蓝 */
-a.title-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.2em;
-  border-radius: 6px;
-  font-size: 2em;
+/* 标题即源码入口：平时继承 h1 颜色，悬停才显示链接态 */
+.page-title h1 a {
+  border-radius: 2px;
+  color: inherit;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+/* 右上角外链箭头：尺寸随标题缩放，平时低调灰，悬停随文字提亮 */
+.page-title h1 a::after {
+  content: "↗";
+  margin-left: 0.2em;
+  font-size: 0.5em;
+  vertical-align: super;
   color: var(--muted);
-  transition: color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s ease;
 }
 
-a.title-link svg {
-  display: block;
+.page-title h1 a:hover {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-a.title-link:hover {
-  background: var(--accent-tint);
-  color: var(--accent);
+.page-title h1 a:hover::after {
+  color: var(--link-hover);
 }
 
-a.title-link:focus-visible {
+.page-title h1 a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -465,7 +471,7 @@ tr.changed td:first-child {
 
 .keymap {
   display: block;
-  width: 114px;
+  width: 120px;
   height: 68px;
 }
 
