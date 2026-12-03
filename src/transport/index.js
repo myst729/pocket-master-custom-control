@@ -147,8 +147,11 @@
         readLoop(p);
       },
 
+      // 返回 Promise：写失败要让上层 request() 立刻知道，而不是等响应超时。
+      // 链头先 catch，避免一次写失败毒化后续所有写操作。
       write(text) {
         writeChain = writeChain
+          .catch(() => {})
           .then(async () => {
             if (!port) throw new Error("串口未打开");
             const w = port.writable.getWriter();
@@ -157,8 +160,8 @@
             } finally {
               w.releaseLock();
             }
-          })
-          .catch((e) => bus.emit("error", e.message || String(e)));
+          });
+        return writeChain;
       },
 
       async close() {

@@ -3,8 +3,9 @@
 // 四个脚本按依赖顺序拼成一个 app.js：前三个是 IIFE（走 window.* 通信），
 // renderer.js 是顶层脚本且只在最后引用它们，因此合并后作用域互不干扰。
 //
-// 静态资源文件名带内容 hash（app.<hash>.js / style.<hash>.css / icon.<hash>.png）：
+// JS/CSS 文件名带内容 hash（app.<hash>.js / style.<hash>.css）：
 // 内容一变文件名就变，CDN 与浏览器缓存自然失效，避免部署后拿到旧 JS/CSS 造成版本错配。
+// 图标是 SVG 文本，直接在构建时内联进 HTML（data URI），不单独产出文件，自然不需要 hash。
 // OUT 每次构建都会整体删除重建，不会残留旧 hash 文件。
 
 const fs = require("fs");
@@ -90,21 +91,28 @@ const cssBuf = Buffer.from(
   }).code,
 );
 
-// 图标：原样复制（这里不压缩 PNG），同样带 hash 便于缓存刷新
-const iconBuf = fs.readFileSync(path.join(ROOT, "src/assets/icon.png"));
+// 图标：构建时内联进 HTML。SVG 本身就是文本，data URI 比单独发一个带 hash 的文件
+// 更省事（少一个请求，图标改了随 index.html 一起更新，无需维护 hash 文件名）。
+// Electron 走 file:// 时仍直接读 ../assets/icon.svg；窗口图标另由主进程的 icon.png 决定。
+const iconSvg = fs
+  .readFileSync(path.join(ROOT, "src/assets/icon.svg"), "utf8")
+  .trim();
+const iconDataUri = `data:image/svg+xml;base64,${Buffer.from(iconSvg).toString("base64")}`;
 
 const appFile = `app.${hash8(jsBuf)}.js`;
 const cssFile = `style.${hash8(cssBuf)}.css`;
-const iconFile = `icon.${hash8(iconBuf)}.png`;
 
 write(appFile, jsBuf);
 write(cssFile, cssBuf);
-write(iconFile, iconBuf);
 
-// HTML：改写资源引用为带 hash 的扁平路径，四个 script 合并为一个 app.<hash>.js
+// HTML：把图标换成内联 data URI，其余资源引用改为带 hash 的扁平路径，
+// 四个 script 合并为一个 app.<hash>.js
 let html = fs.readFileSync(path.join(ROOT, "src/renderer/index.html"), "utf8");
 html = html
-  .replace('href="../assets/icon.png"', `href="./${iconFile}"`)
+  .replace(
+    /<link rel="icon"[^>]*\/>/,
+    () => `<link rel="icon" type="image/svg+xml" href="${iconDataUri}" />`,
+  )
   .replace('href="style.css"', `href="./${cssFile}"`)
   .replace(
     /(\s*)<script src="\.\.\/core\/protocol\.js"><\/script>\s*<script src="\.\.\/core\/client\.js"><\/script>\s*<script src="\.\.\/transport\/index\.js"><\/script>\s*<script src="renderer\.js"><\/script>/,
@@ -116,7 +124,7 @@ write("index.html", htmlOut);
 
 const kb = (n) => (n / 1024).toFixed(1);
 console.log(
-  `Web 产物已生成：${dist.trim()}/（index.html + ${appFile} + ${cssFile} + ${iconFile}；` +
+  `Web 产物已生成：${dist.trim()}/（index.html + ${appFile} + ${cssFile}；` +
     `HTML ${kb(htmlBefore)} -> ${kb(Buffer.byteLength(htmlOut))} KB，` +
     `JS ${kb(jsBefore)} -> ${kb(jsBuf.length)} KB）`,
 );

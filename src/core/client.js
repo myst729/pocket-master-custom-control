@@ -2,7 +2,7 @@
 // 它不认识具体串口实现，只依赖一个 transport 对象（见 src/transport/index.js）：
 //   list()        -> Promise<[{ id, label, vendorId, manufacturer, pnpId }]>
 //   open(id)      -> Promise<void>   打开失败时抛错
-//   write(text)   -> void
+//   write(text)   -> Promise<void>  写入失败时 reject，不能只吞掉错误
 //   close()       -> Promise<void>
 //   onData(cb) / onError(cb) / onClose(cb)
 //   requestPort?() -> Promise<{ id, label } | null>   需要用户手势选设备时使用（Web Serial）
@@ -119,30 +119,30 @@
     // 单命令 = 单响应，串行排队，避免响应错位。quiet=true 时不向界面回显收发内容（如心跳）。
     function request(cmdObj, timeoutMs = REQUEST_TIMEOUT_MS, opts = {}) {
       const quiet = !!opts.quiet;
-      const run = () =>
-        new Promise((resolve, reject) => {
-          const line = JSON.stringify(cmdObj);
-          pending = {
-            resolve,
-            reject,
-            quiet,
-            timer: setTimeout(
-              () => {
-                pending = null;
-                reject(new Error("等待设备响应超时"));
-              },
-              Math.max(1, timeoutMs),
-            ),
-          };
-          try {
-            if (!quiet) emit("tx", line);
-            transport.write(line + "\n");
-          } catch (e) {
-            clearTimeout(pending.timer);
-            pending = null;
-            reject(e);
-          }
+      const run = async () => {
+        const line = JSON.stringify(cmdObj);
+        let p;
+        const reply = new Promise((resolve, reject) => {
+          const timer = setTimeout(
+            () => {
+              if (pending === p) pending = null;
+              reject(new Error("等待设备响应超时"));
+            },
+            Math.max(1, timeoutMs),
+          );
+          p = { resolve, reject, quiet, timer };
+          pending = p;
         });
+        try {
+          if (!quiet) emit("tx", line);
+          await transport.write(line + "\n");
+        } catch (e) {
+          clearTimeout(p.timer);
+          if (pending === p) pending = null;
+          throw e;
+        }
+        return reply;
+      };
 
       const result = queue.then(run, run);
       queue = result.catch(() => {});
