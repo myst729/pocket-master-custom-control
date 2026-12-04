@@ -26,8 +26,9 @@
   - [5.8 reboot](#58-reboot)
   - [5.9 verbose](#59-verbose)
   - [5.10 emulate（按键模拟）](#510-emulate按键模拟)
-  - [5.11 错误含义](#511-错误含义)
-  - [5.12 DevTools 调试入口](#512-devtools-调试入口)
+  - [5.11 power（电池状态）](#511-power电池状态)
+  - [5.12 错误含义](#512-错误含义)
+  - [5.13 DevTools 调试入口](#513-devtools-调试入口)
 - [6. 上位机实现要点](#6-上位机实现要点)
   - [6.1 连接失败排查](#61-连接失败排查)
 - [7. 已知限制](#7-已知限制)
@@ -147,7 +148,7 @@
 
 ## 4. 命令一览
 
-上行（上位机 → 设备），`cmd` 字段为命令名。「UI 入口」列标为**仅 DevTools** 的命令没有界面按钮，需在浏览器控制台用 `window.__pocketDebug.send()` 调用（见 [5.12 节](#512-devtools-调试入口)）。
+上行（上位机 → 设备），`cmd` 字段为命令名。「UI 入口」列标为**仅 DevTools** 的命令没有界面按钮，需在浏览器控制台用 `window.__pocketDebug.send()` 调用（见 [5.13 节](#513-devtools-调试入口)）。
 
 | cmd       | 额外字段                        | 说明                                                           | UI 入口                                         |
 | --------- | ------------------------------- | -------------------------------------------------------------- | ----------------------------------------------- |
@@ -161,6 +162,7 @@
 | `factory` | 无                              | 恢复出厂：清地址 + 默认按键表，重启后生效                      | **仅 DevTools**（[5.7](#57-factory)）           |
 | `reboot`  | 无                              | 纯重启，保留用于需要完整重启的场景（不清 NVS）                 | **仅 DevTools**（[5.8](#58-reboot)）            |
 | `emulate` | `on` (bool)，可省略             | 运行时开关按键模拟：未配对时打日志并推进状态；不传 `on` 则取反 | **仅 DevTools**（[5.10](#510-emulate按键模拟)） |
+| `power`   | 无                              | 调试：读取电池电压（mV）与电量百分比，不写 NVS                 | **仅 DevTools**（[5.11](#511-power电池状态)）   |
 
 下行（设备 → 上位机），每条响应都是一个 JSON 对象，含 `ok` 字段：
 
@@ -186,7 +188,7 @@
   "ok": true,
   "cmd": "ping",
   "product": "pocket-master-custom-control",
-  "version": "v0.2.0",
+  "version": "v0.2.1",
   "verbose": false,
   "emulate": false
 }
@@ -338,7 +340,7 @@
 
 ### 5.10 emulate（按键模拟）
 
-UI 未暴露此开关，通过 DevTools 发送（详见 [5.12 节](#512-devtools-调试入口)）：
+UI 未暴露此开关，通过 DevTools 发送（详见 [5.13 节](#513-devtools-调试入口)）：
 
 ```js
 await window.__pocketDebug.send("emulate"); // 取反切换
@@ -358,7 +360,25 @@ await window.__pocketDebug.send("emulate", { on: true }); // 显式打开
 
 `emulate` 只在未配对时生效；已配对时普通键正常发送给 PM、不打按键日志（禁用键除外，它配对时也打日志，见 [2.3 节](#23-cc--255禁用按键)）。运行时开关，不写 NVS，设备重启后复位为关闭。`ping` 应答里的 `emulate` 字段反映当前状态。
 
-### 5.11 错误含义
+### 5.11 power（电池状态）
+
+仅用于调试，UI 未暴露入口，通过 DevTools 发送：
+
+```js
+await window.__pocketDebug.send("power");
+```
+
+响应：
+
+```json
+{ "ok": true, "cmd": "power", "milliVolts": 4000, "percent": 80 }
+```
+
+- `milliVolts`：电池电压，单位 mV；设备收到命令时即时采样（分压还原 + 多次平均）。
+- `percent`：按 18650 电压曲线换算的电量百分比，0～100，仅供参考。
+- 只读命令，不写 NVS、不改运行时状态、不断连；采样约 20 ms。
+
+### 5.12 错误含义
 
 | error                       | 触发条件                                                     |
 | --------------------------- | ------------------------------------------------------------ |
@@ -371,15 +391,16 @@ await window.__pocketDebug.send("emulate", { on: true }); // 显式打开
 
 > 以上除 `invalid json` / `missing cmd` 外，`cmd` 字段都会原样回传。
 
-### 5.12 DevTools 调试入口
+### 5.13 DevTools 调试入口
 
-UI 未暴露的命令（如 `factory`、`reboot`）可在浏览器 / Electron 的 DevTools 控制台直接发送：
+UI 未暴露的命令（如 `factory`、`reboot`、`power`）可在浏览器 / Electron 的 DevTools 控制台直接发送：
 
 ```js
 await window.__pocketDebug.send("factory");
 await window.__pocketDebug.send("reboot");
 await window.__pocketDebug.send("verbose", { on: true });
 await window.__pocketDebug.send("emulate"); // 切换按键模拟
+await window.__pocketDebug.send("power"); // 读取电池电压与电量
 await window.__pocketDebug.send({
   cmd: "set",
   key: 1,
