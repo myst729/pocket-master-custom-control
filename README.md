@@ -5,6 +5,34 @@
 - 上位机在线地址：[https://myst729.github.io/pocket-master-custom-control/](https://myst729.github.io/pocket-master-custom-control/)
 - 对应固件：[firmware/pocket-master-custom-control.bin](firmware/pocket-master-custom-control.bin)
 
+## 目录
+
+- [0. 设备识别](#0-设备识别)
+- [1. 连接与前置条件](#1-连接与前置条件)
+- [2. 数据模型](#2-数据模型)
+  - [2.1 `value = 254`：节奏型循环](#21-value--254节奏型循环)
+  - [2.2 `value = 255`：切换模式](#22-value--255切换模式)
+  - [2.3 `cc = 255`：禁用按键](#23-cc--255禁用按键)
+- [3. 生效时机](#3-生效时机)
+- [4. 命令一览](#4-命令一览)
+- [5. 请求 / 响应示例](#5-请求--响应示例)
+  - [5.1 ping](#51-ping)
+  - [5.2 get](#52-get)
+  - [5.3 set](#53-set)
+  - [5.4 reset](#54-reset)
+  - [5.5 reload](#55-reload)
+  - [5.6 forget](#56-forget)
+  - [5.7 factory](#57-factory)
+  - [5.8 reboot](#58-reboot)
+  - [5.9 verbose](#59-verbose)
+  - [5.10 emulate（按键模拟）](#510-emulate按键模拟)
+  - [5.11 错误含义](#511-错误含义)
+  - [5.12 DevTools 调试入口](#512-devtools-调试入口)
+- [6. 上位机实现要点](#6-上位机实现要点)
+  - [6.1 连接失败排查](#61-连接失败排查)
+- [7. 已知限制](#7-已知限制)
+- [8. 附：MIDI 对照表](#8-附midi-对照表)
+
 ## 0. 设备识别
 
 `ping` 响应里的 `product` 字段固定为 `"pocket-master-custom-control"`。上位机**必须**校验该字段，
@@ -80,7 +108,7 @@
 ...
 ```
 
-切换状态只存在设备内存里（`bool toggleState[8]`），**设备重启后会重置为“下一次发送 127”**。
+切换状态只存在设备内存里（`bool sToggle[8]`），**设备重启后会重置为“下一次发送 127”**。
 它由上位机在“功能取值”下拉里选择“切换”时写入。
 
 ### 2.3 `cc = 255`：禁用按键
@@ -158,7 +186,7 @@
   "ok": true,
   "cmd": "ping",
   "product": "pocket-master-custom-control",
-  "version": "v0.1.0",
+  "version": "v0.2.0",
   "verbose": false,
   "emulate": false
 }
@@ -373,7 +401,7 @@ await window.__pocketDebug.send({
    建议只接受**以 `{` 开头且含 `"ok"` 字段**的行作为响应。
 3. **应答匹配**：协议无请求 id；按“发送后读取下一条合法响应”即可（`set`/`reset` 的响应里带 `cmd` 可做校验）。
 4. **超时重试**：会话层默认 1500 ms 超时，`reload` / `forget` 等需要等待生效的命令放宽到 3000 ms；设备 `loop()` 里有 2 ms 延迟，正常响应会很快。
-5. **打开串口可能引起复位**：CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开端口时可能使 ESP32 复位。会话层在 `open` 后等待约 0.9 秒并重试 ping 两次来兜底；Web Serial 没有 `dtr/rts` 打开选项，因此不依赖显式控制信号。
+5. **打开串口可能引起复位**：CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开端口时可能使 ESP32 复位。传输层在 `open()` 后调用 `setSignals()` 把 DTR/RTS 置为 false 尽量减小抖动；会话层再等待约 0.9 秒并重试 ping 两次兜底。部分平台不支持 `setSignals()`，因此仍需等待重试这一步。
 6. **推荐流程**：`ping` 确认在线 → `get` 拉取当前配置 → 用户在 UI 里编辑 → 对每个改动的按键发一次 `set` → 发 `reload` 让配置立即生效（串口保持连接，无需重连）。
 
 上位机统一走 Web Serial（`navigator.serial`），不再依赖 `serialport` 等原生模块：
