@@ -38,6 +38,8 @@
 
   // ---------- Pocket Master 的 CC 映射数据 ----------
   // 与具体设备绑定、与 UI 无关，放在协议层供界面消费；换设备时只改这一份表。
+  const DISABLED_CC = 255; // 与固件约定的“禁用”标记：作为 CC 号写入时该键按下不发送任何 MIDI（超出合法 CC 0–127）
+  const CYCLE_VALUE = 254; // 与固件约定的“循环”标记：仅 cc=94 鼓机节奏型支持，触发时依次生效 values 列表里的节奏型
   const TOGGLE_VALUE = 255; // 与固件约定的“切换”标记：每次触发在 0 / 127 之间翻转
   const onOff = (off = "关", on = "开") => [
     { value: 0, label: off },
@@ -90,19 +92,24 @@
       cc: 94,
       name: "鼓机节奏型",
       values: [
-        "1/4",
-        "2/4",
-        "3/4",
-        "4/4",
-        "5/4",
-        "6/4",
-        "7/4",
-        "6/8",
-        "7/8",
-        "9/8",
-      ].map((label, i) => ({ value: i, label })),
+        ...[
+          "1/4",
+          "2/4",
+          "3/4",
+          "4/4",
+          "5/4",
+          "6/4",
+          "7/4",
+          "6/8",
+          "7/8",
+          "9/8",
+        ].map((label, i) => ({ value: i, label })),
+        { value: CYCLE_VALUE, label: "循环" }, // 循环发上面 10 个节奏型，不写入 NVS
+      ],
     },
     { cc: 95, name: "鼓机音量", range: [0, 100] },
+    // 禁用：cc 取 255 时固件按下不发送；无 values/range，UI 不展示取值控件，统一发 value=0
+    { cc: DISABLED_CC, name: "禁用" },
   ]);
 
   const CC_BY_NUMBER = new Map(CC_TABLE.map((item) => [item.cc, item]));
@@ -161,6 +168,8 @@
   window.MidiProtocol = {
     PRODUCT_ID,
     DEVICE,
+    DISABLED_CC,
+    CYCLE_VALUE,
     TOGGLE_VALUE,
     CC_TABLE,
     CC_BY_NUMBER,

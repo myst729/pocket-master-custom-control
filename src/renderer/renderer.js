@@ -6,8 +6,14 @@ const LOG_SWITCH_DEFAULT = false; // 日志默认开关
 const MAX_LOG_LINES = 300; // 日志环形缓冲上限，DOM 与内存都按这个数量裁剪
 
 // 设备 CC 数据与“切换”标记由协议层统一提供（见 src/core/protocol.js）
-const { TOGGLE_VALUE, CC_TABLE, CC_BY_NUMBER, ccControlKind } =
-  window.MidiProtocol;
+const {
+  DISABLED_CC,
+  CYCLE_VALUE,
+  TOGGLE_VALUE,
+  CC_TABLE,
+  CC_BY_NUMBER,
+  ccControlKind,
+} = window.MidiProtocol;
 
 // 传输层统一走 Web Serial：Electron 与浏览器都用 navigator.serial。
 // 不支持（非桌面 Chrome/Edge、非安全上下文）时为 null。
@@ -366,10 +372,12 @@ function isRowValid(row) {
   return (
     Number.isInteger(row.cc) &&
     row.cc >= 0 &&
-    row.cc <= 127 &&
+    (row.cc <= 127 || row.cc === DISABLED_CC) &&
     Number.isInteger(row.value) &&
     row.value >= 0 &&
-    (row.value <= 127 || row.value === TOGGLE_VALUE)
+    (row.value <= 127 ||
+      row.value === CYCLE_VALUE ||
+      row.value === TOGGLE_VALUE)
   );
 }
 
