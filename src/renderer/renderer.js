@@ -23,6 +23,7 @@ const api = transport ? window.MidiCore.createClient(transport) : null;
 const el = {
   statusDot: document.getElementById("statusDot"),
   statusText: document.getElementById("statusText"),
+  connBtn: document.getElementById("connBtn"),
   portBtn: document.getElementById("portBtn"),
   pingBtn: document.getElementById("pingBtn"),
   getBtn: document.getElementById("getBtn"),
@@ -50,9 +51,19 @@ let busy = false;
 let connecting = false; // 是否正在跑“查找设备”循环
 let picking = false; // 用户正在系统设备选择框里操作
 let connected = false; // 当前是否已连上设备
+let manualDisconnect = false; // 用户主动释放串口后暂停自动扫描，直到再次点“连接设备”
+let disconnecting = false; // 正在关闭端口，期间按钮不可用
 let deviceKeys = []; // 设备当前配置；未连接时为空
 let searchStartedAt = 0; // 本轮查找的起始时间
 let statusHoldUntil = 0; // 手动连接失败后，保留错误提示一小段时间不被扫描覆盖
+
+// 握手期固件日志缓冲：打开串口会触发 ESP32 复位，固件的启动日志（固件信息/NVS/配置）
+// 必然早于上位机 ping 校验成功才打印的“已连接”。为让日志按“连接→校验→固件信息→配置”
+// 的顺序呈现，探测期间先把纯文本固件日志暂存，校验通过后再统一冲刷。
+// 只在探测阶段缓冲：已连接后的日志（按键、verbose 等）仍实时输出。
+let handshakeLines = [];
+let bufferingHandshake = false;
+
 const rows = [];
 
 // ---------------- 模态确认框 ----------------
@@ -131,6 +142,8 @@ setVerboseState(false);
 // DevTools 调试入口：只挂一个对象，且不可枚举、不可覆写、自身冻结。
 //   await window.__pocketDebug.send('factory')
 //   await window.__pocketDebug.send('verbose', { on: true })
+//   await window.__pocketDebug.send('emulate')             // 切换按键模拟（未配对时打日志+推进状态）
+//   await window.__pocketDebug.send('emulate', { on: true })
 //   await window.__pocketDebug.send({ cmd: 'set', key: 1, cc: 24, value: 0, channel: 1 })
 // 不暴露 api 实例本身，避免外部误操作连接状态。
 Object.defineProperty(window, "__pocketDebug", {
@@ -176,31 +189,54 @@ function log(text, cls) {
   el.log.scrollTop = el.log.scrollHeight;
 }
 
+// 探测开始：清空并开启固件日志缓冲。放弃探测时直接丢弃即可。
+function beginHandshakeLog() {
+  handshakeLines = [];
+  bufferingHandshake = true;
+}
+
+// 校验通过：先输出“已连接”，再按到达顺序补上握手中暂存的固件日志。
+function flushHandshakeLog() {
+  bufferingHandshake = false;
+  const lines = handshakeLines;
+  handshakeLines = [];
+  for (const line of lines) log(line, classifyLogLine(line) || "info");
+}
+
 // 固件日志按来源着色，重要信息一眼可见。返回 null 表示用默认色。
+// 标签统一为两字中文：[固件]/[存储]/[蓝牙]/[按键]/[电源]/[串口]。
 function classifyLogLine(text) {
   if (/\[固件\]/.test(text)) return "fw";
   if (/错误|失败|超时|error|Error|ERROR|invalid|unknown cmd/.test(text))
     return "err";
-  if (/\[配置\]/.test(text)) return "cfg";
+  if (/\[存储\]/.test(text)) return "cfg";
+  if (/\[按键\]/.test(text)) return "key";
   if (/\[电源\]/.test(text)) return "pwr";
-  if (/\[BLE\]|Connected to:|Found MIDI Service/.test(text)) return "ble";
+  if (/\[蓝牙\]|Connected to:|Found MIDI Service/.test(text)) return "ble";
+  if (/\[串口\]/.test(text)) return "tx";
   return null;
 }
 
 if (api) {
-  api.onTx((line) => log("TX " + line, "tx"));
+  api.onTx((line) => log("[串口] 发送 " + line, "tx"));
   api.onLine((line) => {
     const isProtocol = line.startsWith("{") && line.includes('"ok"');
     if (isProtocol) {
-      log("RX " + line, "rx");
+      log("[串口] 接收 " + line, "rx");
       return;
     }
-    // 纯文本固件日志：按来源/关键字着色，TX/RX 原始行仍保持默认灰
-    log(line, classifyLogLine(line) || "info");
+    // 纯文本固件日志：按来源/关键字着色；收发行由上面的回调单独着色
+    if (bufferingHandshake) handshakeLines.push(line);
+    else log(line, classifyLogLine(line) || "info");
   });
   api.onError((msg) => log("串口错误: " + msg, "err"));
   api.onClosed(() => {
     if (connecting) return; // 查找循环里的探测会反复开关端口，忽略这些中间事件
+    if (manualDisconnect) {
+      // 用户主动释放串口：保持暂停，不再把端口占回来
+      setDisconnected("", "已断开连接");
+      return;
+    }
     log("设备已断开，正在重新查找设备…", "err");
     setDisconnected();
     connectLoop();
@@ -449,25 +485,42 @@ function setConfigEnabled(value) {
   }
 }
 
+// 顶栏连接按钮：已连接时可释放串口；用户主动断开后可手动恢复查找
+function syncConnectionButton() {
+  el.connBtn.textContent =
+    manualDisconnect || !connected ? "连接设备" : "断开设备";
+  el.connBtn.disabled =
+    !api || disconnecting || (!connected && !manualDisconnect);
+  el.connBtn.title = manualDisconnect
+    ? "重新连接已授权端口的设备"
+    : connected
+      ? "释放串口"
+      : "正在查找设备…";
+}
+
 // 未连接状态：顶部与表格都禁用，表格内容清空
-function setDisconnected() {
+function setDisconnected(statusKind = "busy", statusText = "正在查找设备…") {
   connected = false;
   deviceKeys = [];
-  setStatus("busy", "正在查找设备…");
+  setStatus(statusKind, statusText);
   setConfigEnabled(false);
   setVerboseState(false); // 固件重启后会回到默认关闭，按钮状态跟着复位
   blankRows();
   refreshDirty();
+  syncConnectionButton();
 }
 
 // 连接成功后的统一状态更新：自动扫描与手选设备两条路径共用。
 function markConnected(res) {
   connected = true;
+  manualDisconnect = false;
   el.portBtn.classList.remove("attention");
   setStatus("on", "设备已连接");
   setConfigEnabled(true);
+  syncConnectionButton();
   if (typeof res.verbose === "boolean") setVerboseState(res.verbose);
   log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
+  flushHandshakeLog(); // 固件启动日志补在“已连接”之后，呈现顺序符合“先连接校验、再读设备信息”
 }
 
 // 持续查找设备：每 1 秒扫描一次串口，连上即停止；断开后由 onClosed 重新启动。
@@ -477,7 +530,7 @@ async function connectLoop() {
   searchStartedAt = Date.now();
   setConfigEnabled(false);
   try {
-    while (!connected) {
+    while (!connected && !manualDisconnect) {
       // Web Serial 的系统选择框必须保持前台，期间暂停后台扫描与状态刷新
       if (picking || Date.now() < statusHoldUntil) {
         await sleep(SCAN_INTERVAL_MS);
@@ -494,13 +547,20 @@ async function connectLoop() {
       }
 
       let res = null;
+      beginHandshakeLog(); // 暂存本次探测触发的固件启动日志，成功后由 markConnected 冲刷
       try {
         res = await api.autoconnect();
       } catch (e) {
+        bufferingHandshake = false; // 探测失败：丢弃暂存日志，下一轮重新收集
         log("查找设备异常: " + e.message, "err");
       }
 
       if (res && res.ok) {
+        // 探测期间用户点了“断开设备”：立刻释放刚打开的端口，不进入已连接状态
+        if (manualDisconnect) {
+          await api.disconnect();
+          break;
+        }
         markConnected(res);
         await doGet(true);
         break;
@@ -519,6 +579,7 @@ async function connectByUserGesture() {
   if (!api || picking) return;
   picking = true;
   setStatus("busy", "等待选择设备…");
+  beginHandshakeLog();
   try {
     const res = await api.choosePort();
     if (res && res.ok) {
@@ -530,10 +591,12 @@ async function connectByUserGesture() {
     const reason = res && res.reason;
     if (reason === "canceled") {
       // 取消选择框时会话层没动过端口，保持原来的连接状态
-      setStatus(
-        connected ? "on" : "err",
-        connected ? "设备已连接" : "已取消选择",
-      );
+      if (manualDisconnect) setStatus("", "已断开连接");
+      else
+        setStatus(
+          connected ? "on" : "err",
+          connected ? "设备已连接" : "已取消选择",
+        );
       return;
     }
     // 以前任何探测失败都被报成“不是本项目的固件”，实际还包括串口打不开、
@@ -554,19 +617,59 @@ async function connectByUserGesture() {
     // 只有真正进入探测流程才会关闭旧会话；选择框阶段就失败时要保持原连接。
     const sessionClosed = !["unsupported", "picker-failed"].includes(reason);
     if (sessionClosed) {
-      setDisconnected();
-      connectLoop(); // 旧会话已关闭，恢复后台扫描（statusHoldUntil 过后开始）
+      if (manualDisconnect) {
+        setDisconnected("", "已断开连接"); // 用户已释放串口，不再启动后台扫描
+      } else {
+        setDisconnected();
+        connectLoop(); // 旧会话已关闭，恢复后台扫描（statusHoldUntil 过后开始）
+      }
     }
     setStatus("err", messages[reason] || "连接失败，请重试");
     statusHoldUntil = Date.now() + 4000;
   } catch (e) {
     log("选择设备失败: " + e.message, "err");
-    setDisconnected();
-    connectLoop();
+    if (manualDisconnect) {
+      setDisconnected("", "已断开连接");
+    } else {
+      setDisconnected();
+      connectLoop();
+    }
     setStatus("err", "选择设备失败");
     statusHoldUntil = Date.now() + 4000;
   } finally {
+    bufferingHandshake = false; // 取消或失败：丢弃暂存日志；成功时 markConnected 已冲刷
     picking = false;
+  }
+}
+
+// 顶栏“断开/连接设备”：主动释放串口用于刷固件，释放后暂停后台扫描，
+// 避免刚让出的端口立刻又被自动连接占回；再次点击才恢复查找。
+async function toggleConnection() {
+  if (!api || disconnecting) return;
+
+  if (manualDisconnect) {
+    log("正在重新连接设备…");
+    manualDisconnect = false;
+    statusHoldUntil = 0; // 用户主动恢复，不必再等上次失败提示的保留时间
+    syncConnectionButton();
+    setStatus("busy", "正在查找设备…");
+    connectLoop();
+    return;
+  }
+
+  if (!connected) return;
+  disconnecting = true;
+  manualDisconnect = true;
+  syncConnectionButton();
+  log("正在断开设备，释放串口…");
+  try {
+    await api.disconnect();
+    log("已断开设备，串口已释放");
+  } catch (e) {
+    log("断开设备失败: " + e.message, "err");
+  } finally {
+    disconnecting = false;
+    setDisconnected("", "已断开连接");
   }
 }
 
@@ -760,6 +863,7 @@ el.clearLogBtn.addEventListener("click", () => {
 });
 el.verboseBtn.addEventListener("click", doSetVerbose);
 el.logBtn.addEventListener("click", () => setLogEnabled(!logOn));
+el.connBtn.addEventListener("click", toggleConnection);
 el.portBtn.addEventListener("click", connectByUserGesture);
 
 buildRows();

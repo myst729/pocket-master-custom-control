@@ -44,6 +44,7 @@
   --log-rx: #6fd39b;
   --log-fw: #c792ea;
   --log-cfg: #ffcb6b;
+  --log-key: #4dd0e1;
   --log-pwr: #ff9e64;
   --log-ble: #82d2ff;
 
@@ -214,7 +215,7 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 /* ==========================================================================
-   顶栏 header —— 连接状态、日志开关
+   顶栏 header —— 连接状态、断开/连接设备、日志开关
    ========================================================================== */
 header {
   position: sticky;
@@ -546,7 +547,7 @@ tr.changed td:first-child {
   color: var(--err);
 }
 
-/* 固件日志按来源分色：版本醒目、配置/电源/BLE 各一色 */
+/* 固件日志按来源分色：版本醒目、存储/电源/蓝牙/串口各一色 */
 .log-line.fw {
   font-weight: 600;
   color: var(--log-fw);
@@ -554,6 +555,10 @@ tr.changed td:first-child {
 
 .log-line.cfg {
   color: var(--log-cfg);
+}
+
+.log-line.key {
+  color: var(--log-key);
 }
 
 .log-line.pwr {

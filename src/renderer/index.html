@@ -12,7 +12,7 @@
 
 <body>
   <!-- ==========================================================================
-       顶栏：串口连接状态 + 日志开关；浏览器版才显示「选择设备」
+       顶栏：串口连接状态 + 断开/连接设备 + 日志开关；浏览器版才显示「选择设备」
        对应样式：style.css「顶栏 header」
        ========================================================================== -->
   <header>
@@ -22,6 +22,7 @@
         <span id="statusText">正在查找设备…</span>
         <span class="spacer"></span>
         <button id="logBtn" class="ghost">日志</button>
+        <button id="connBtn" class="ghost" disabled title="正在查找设备…">连接设备</button>
         <button id="portBtn" class="ghost" hidden>选择设备</button>
       </div>
     </section>
@@ -43,7 +44,7 @@
     <!-- 操作区：读取 / 保存 / 恢复默认 / 清除配对信息，保存后自动 reload -->
     <section class="card">
       <div class="row">
-        <button id="pingBtn" hidden disabled>Ping</button>
+        <button id="pingBtn" disabled hidden>Ping</button>
         <button id="getBtn" disabled>读取配置</button>
         <button id="saveBtn" class="primary" disabled>保存修改</button>
         <span id="dirtyHint" class="hint"></span>
