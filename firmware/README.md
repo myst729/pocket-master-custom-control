@@ -1,6 +1,6 @@
 # 预编译固件
 
-`pocket-master-custom-control.bin` 是 ESP32-C3 控制端的预编译固件（**v0.2.1**），随上位机仓库附带，便于不搭 Arduino 环境也能直接烧录。上位机通过 USB 串口配置按键时，设备必须运行这份固件。
+`pocket-master-custom-control.bin` 是 ESP32-C3 控制端的预编译固件（**v0.2.2**），随上位机仓库附带，便于不搭 Arduino 环境也能直接烧录。上位机通过 USB 串口配置按键时，设备必须运行这份固件。
 
 - 固件源码（Arduino sketch）：[esp32c3-pocket-master-custom-control](https://github.com/myst729/arduino-playground/tree/master/src/esp32c3-pocket-master-custom-control)
 - 源码侧文档（硬件、依赖、协议、目录结构）：见源码目录的 `README.md`
@@ -28,7 +28,7 @@ esptool --chip esp32c3 --baud 921600 write-flash 0x0 pocket-master-custom-contro
 打开串口监视器（115200 8N1），应看到类似：
 
 ```
-[固件] pocket-master-custom-control v0.2.1 by Leo DENG
+[固件] pocket-master-custom-control v0.2.2 by Leo DENG
 [存储] 已从 NVS 读取按键配置
 [蓝牙] 按名称搜索 Pocket Master BLE
 ```

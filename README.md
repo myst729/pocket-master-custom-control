@@ -191,7 +191,7 @@
   "ok": true,
   "cmd": "ping",
   "product": "pocket-master-custom-control",
-  "version": "v0.2.1",
+  "version": "v0.2.2",
   "verbose": false,
   "emulate": false
 }
@@ -307,7 +307,7 @@
 { "ok": true, "cmd": "factory" }
 ```
 
-重启后按名称重新搜索，按键表也回到默认值。当前上位机 UI 未暴露此命令，可通过串口直接发送。
+重启后按名称重新搜索，按键表也回到默认值。当前上位机 UI 未暴露此命令，可通过串口直接发送；硬件上长按 ERASE 引脚（GPIO5）3 秒效果相同（清配对地址 + 默认按键表 + 重启），见固件 README 的引脚定义。
 
 ### 5.8 reboot
 
