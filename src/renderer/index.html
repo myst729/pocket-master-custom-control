@@ -52,12 +52,9 @@
         <button id="resetBtn" class="danger" disabled>恢复默认</button>
         <button id="forgetBtn" class="danger" disabled>清除配对信息</button>
       </div>
-      <p class="note">可选功能与取值来自 <a href="https://sonicake.net/product/pocket-master/" target="_blank"
-          rel="noopener noreferrer" title="查看 Pocket Master 产品介绍">Sonicake Pocket Master</a> 用户手册的 MIDI
-        对照表。<strong>保存后配置立即生效</strong>，无需重启设备。</p>
     </section>
 
-    <!-- 按键定义区：表头固定，8 行由 renderer.js 的 buildRows() 生成 -->
+    <!-- 按键定义区：表头固定，8 行由 renderer.js 的 buildRows() 生成；表下 note 说明选项来源与生效方式 -->
     <section class="card">
       <table id="keyTable">
         <thead>
@@ -69,6 +66,9 @@
         </thead>
         <tbody id="keyBody"></tbody>
       </table>
+      <p class="note">可选功能与取值来自 <a href="https://sonicake.net/product/pocket-master/" target="_blank"
+          rel="noopener noreferrer" title="查看 Pocket Master 产品介绍">Sonicake Pocket Master</a> 用户手册的 MIDI
+        对照表。<strong>保存后配置立即生效</strong>，无需重启设备。</p>
     </section>
 
     <!-- 日志区：默认隐藏，由右上角「日志」按钮切换；详细日志开关在运行时控制固件 -->

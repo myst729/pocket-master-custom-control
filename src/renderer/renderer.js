@@ -2,6 +2,7 @@ const KEY_COUNT = 8;
 const FIXED_CHANNEL = 1; // UI 不展示通道，统一使用通道 1
 const SCAN_INTERVAL_MS = 1000; // 查找设备的扫描间隔（会话层心跳另有 2s 间隔）
 const NOT_FOUND_MS = 10000; // 超过这个时间还没找到就提示“未找到设备”（但继续重试）
+const PORT_WATCH_MS = 400; // 暂停态检测“重新插拔”的间隔：只枚举端口，不打开端口
 const LOG_SWITCH_DEFAULT = false; // 日志默认开关
 const MAX_LOG_LINES = 300; // 日志环形缓冲上限，DOM 与内存都按这个数量裁剪
 
@@ -14,6 +15,7 @@ const {
   CC_BY_NUMBER,
   ccControlKind,
 } = window.MidiProtocol;
+const { VENDORS } = window.MidiProtocol.DEVICE;
 
 // 传输层统一走 Web Serial：Electron 与浏览器都用 navigator.serial。
 // 不支持（非桌面 Chrome/Edge、非安全上下文）时为 null。
@@ -51,8 +53,10 @@ let busy = false;
 let connecting = false; // 是否正在跑“查找设备”循环
 let picking = false; // 用户正在系统设备选择框里操作
 let connected = false; // 当前是否已连上设备
-let manualDisconnect = false; // 用户主动释放串口后暂停自动扫描，直到再次点“连接设备”
+let manualDisconnect = false; // 暂停态：主动释放串口或设备休眠后，暂停打开端口，等手动连接或重新插拔
 let disconnecting = false; // 正在关闭端口，期间按钮不可用
+let portWatchTimer = null; // 暂停态下只枚举端口的定时器句柄
+let portBaseline = null; // 进入暂停态时的目标端口 id 集合（Set）
 let deviceKeys = []; // 设备当前配置；未连接时为空
 let searchStartedAt = 0; // 本轮查找的起始时间
 let statusHoldUntil = 0; // 手动连接失败后，保留错误提示一小段时间不被扫描覆盖
@@ -161,9 +165,19 @@ Object.defineProperty(window, "__pocketDebug", {
           '用法：send("cmd", {额外字段}) 或 send({cmd:"cmd", ...})',
         );
       }
-      return timeoutMs === undefined
-        ? api.request(req)
-        : api.request(req, timeoutMs);
+      const run = async () => {
+        const res =
+          timeoutMs === undefined
+            ? await api.request(req)
+            : await api.request(req, timeoutMs);
+        // sleep 成功回包后设备立即休眠。此时必须停掉心跳并暂停扫描，
+        // 否则扫到同一端口会抖动 DTR/RTS 把刚睡下的设备唤醒。
+        if (req.cmd === "sleep" && res && res.ok) {
+          await enterPausedState("设备已进入休眠，等待重新插拔 USB 或手动连接");
+        }
+        return res;
+      };
+      return run();
     },
   }),
   enumerable: false,
@@ -236,7 +250,7 @@ if (api) {
     if (connecting) return; // 查找循环里的探测会反复开关端口，忽略这些中间事件
     if (manualDisconnect) {
       // 用户主动释放串口：保持暂停，不再把端口占回来
-      setDisconnected("", "已断开连接");
+      setDisconnected("", "连接已断开");
       return;
     }
     log("设备已断开，正在重新查找设备…", "err");
@@ -487,16 +501,17 @@ function setConfigEnabled(value) {
   }
 }
 
-// 顶栏连接按钮：已连接时可释放串口；用户主动断开后可手动恢复查找
+// 顶栏连接按钮：状态完全由 connected / manualDisconnect / disconnecting 推导。
+// 主动断开与休眠等待同属“暂停态”，不区分文案：都显示“连接设备”，
+// 提示中说明休眠中的设备会被唤醒，让用户自行决定是否重新连接。
 function syncConnectionButton() {
-  el.connBtn.textContent =
-    manualDisconnect || !connected ? "连接设备" : "断开设备";
+  el.connBtn.textContent = connected ? "断开设备" : "连接设备";
   el.connBtn.disabled =
     !api || disconnecting || (!connected && !manualDisconnect);
-  el.connBtn.title = manualDisconnect
-    ? "重新连接已授权端口的设备"
-    : connected
-      ? "释放串口"
+  el.connBtn.title = connected
+    ? "释放串口，便于刷入固件"
+    : manualDisconnect
+      ? "重新连接设备，休眠的设备将被唤醒"
       : "正在查找设备…";
 }
 
@@ -516,6 +531,7 @@ function setDisconnected(statusKind = "busy", statusText = "正在查找设备�
 function markConnected(res) {
   connected = true;
   manualDisconnect = false;
+  stopPortWatch(); // 连上后不再需要端口变化监听
   el.portBtn.classList.remove("attention");
   setStatus("on", "设备已连接");
   setConfigEnabled(true);
@@ -523,6 +539,70 @@ function markConnected(res) {
   if (typeof res.verbose === "boolean") setVerboseState(res.verbose);
   log(`已连接 ${res.path} · 已校验设备标识 ${res.product}`);
   flushHandshakeLog(); // 固件启动日志补在“已连接”之后，呈现顺序符合“先连接校验、再读设备信息”
+}
+
+// 暂停态：不打开任何端口（避免 DTR/RTS 抖动唤醒休眠设备），只定时枚举端口。
+// 休眠中的设备仍插在 USB 上，端口 id 不变；拔掉再插会产生新的 SerialPort 对象 → 新 id，
+// 据此判定“重新插拔”，自动恢复扫描连接。
+function isTargetPort(p) {
+  return VENDORS.some(
+    (v) => String(p.vendorId || "").toLowerCase() === v.hex,
+  );
+}
+
+async function startPortWatch() {
+  stopPortWatch();
+  if (!api || typeof api.list !== "function") return;
+  let ports = [];
+  try {
+    ports = await api.list();
+  } catch (_) {
+    return;
+  }
+  portBaseline = new Set(ports.filter(isTargetPort).map((p) => p.id));
+  portWatchTimer = setInterval(async () => {
+    if (!manualDisconnect || connecting || picking) return;
+    let current = [];
+    try {
+      current = await api.list();
+    } catch (_) {
+      return;
+    }
+    if (!manualDisconnect) return; // 等待期间用户已手动恢复
+    const ids = current.filter(isTargetPort).map((p) => p.id);
+    if (!ids.some((id) => !portBaseline.has(id))) return;
+    log("检测到设备重新插入，正在连接…");
+    stopPortWatch();
+    manualDisconnect = false;
+    statusHoldUntil = 0;
+    syncConnectionButton();
+    setStatus("busy", "正在查找设备…");
+    connectLoop();
+  }, PORT_WATCH_MS);
+}
+
+function stopPortWatch() {
+  if (portWatchTimer !== null) {
+    clearInterval(portWatchTimer);
+    portWatchTimer = null;
+  }
+  portBaseline = null;
+}
+
+// 进入暂停态的统一入口：主动断开与 sleep 命令共用。
+// 先置 manualDisconnect 再关闭端口，onClosed 因此不会触发自动重连。
+async function enterPausedState(logText) {
+  manualDisconnect = true;
+  stopPortWatch();
+  syncConnectionButton();
+  setDisconnected("", "连接已断开");
+  try {
+    await api.disconnect();
+  } catch (e) {
+    log("释放串口失败: " + e.message, "err");
+  }
+  startPortWatch();
+  if (logText) log(logText);
 }
 
 // 持续查找设备：每 1 秒扫描一次串口，连上即停止；断开后由 onClosed 重新启动。
@@ -593,7 +673,7 @@ async function connectByUserGesture() {
     const reason = res && res.reason;
     if (reason === "canceled") {
       // 取消选择框时会话层没动过端口，保持原来的连接状态
-      if (manualDisconnect) setStatus("", "已断开连接");
+      if (manualDisconnect) setStatus("", "连接已断开");
       else
         setStatus(
           connected ? "on" : "err",
@@ -620,7 +700,7 @@ async function connectByUserGesture() {
     const sessionClosed = !["unsupported", "picker-failed"].includes(reason);
     if (sessionClosed) {
       if (manualDisconnect) {
-        setDisconnected("", "已断开连接"); // 用户已释放串口，不再启动后台扫描
+        setDisconnected("", "连接已断开"); // 用户已释放串口，不再启动后台扫描
       } else {
         setDisconnected();
         connectLoop(); // 旧会话已关闭，恢复后台扫描（statusHoldUntil 过后开始）
@@ -631,7 +711,7 @@ async function connectByUserGesture() {
   } catch (e) {
     log("选择设备失败: " + e.message, "err");
     if (manualDisconnect) {
-      setDisconnected("", "已断开连接");
+      setDisconnected("", "连接已断开");
     } else {
       setDisconnected();
       connectLoop();
@@ -651,6 +731,7 @@ async function toggleConnection() {
 
   if (manualDisconnect) {
     log("正在重新连接设备…");
+    stopPortWatch(); // 恢复扫描前停掉端口监听，避免与 connectLoop 并发
     manualDisconnect = false;
     statusHoldUntil = 0; // 用户主动恢复，不必再等上次失败提示的保留时间
     syncConnectionButton();
@@ -661,18 +742,11 @@ async function toggleConnection() {
 
   if (!connected) return;
   disconnecting = true;
-  manualDisconnect = true;
   syncConnectionButton();
   log("正在断开设备，释放串口…");
-  try {
-    await api.disconnect();
-    log("已断开设备，串口已释放");
-  } catch (e) {
-    log("断开设备失败: " + e.message, "err");
-  } finally {
-    disconnecting = false;
-    setDisconnected("", "已断开连接");
-  }
+  await enterPausedState("已断开设备，串口已释放");
+  disconnecting = false;
+  syncConnectionButton();
 }
 
 // ---------------- 命令 ----------------

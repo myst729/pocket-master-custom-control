@@ -1,6 +1,6 @@
 // 平台无关的设备会话层：请求排队、响应匹配、心跳、扫描自动连接。
 // 它不认识具体串口实现，只依赖一个 transport 对象（见 src/transport/index.js）：
-//   list()        -> Promise<[{ id, label, vendorId, manufacturer, pnpId }]>
+//   list()        -> Promise<[{ id, label, vendorId, manufacturer, pnpId }]>  只枚举，不打开端口
 //   open(id)      -> Promise<void>   打开失败时抛错
 //   write(text)   -> Promise<void>  写入失败时 reject，不能只吞掉错误
 //   close()       -> Promise<void>
@@ -322,6 +322,8 @@
 
     return {
       requiresUserGesture: !!transport.requiresUserGesture,
+      // 只枚举端口、不打开：暂停态下用它监听重新插拔，避免 DTR/RTS 抖动唤醒休眠设备
+      list: () => transport.list(),
       autoconnect,
       choosePort,
       disconnect,
