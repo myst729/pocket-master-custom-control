@@ -145,6 +145,7 @@ setVerboseState(false);
 //   await window.__pocketDebug.send('emulate')             // 切换按键模拟（未配对时打日志+推进状态）
 //   await window.__pocketDebug.send('emulate', { on: true })
 //   await window.__pocketDebug.send('power')               // 读取电池电压（mV）与电量百分比
+//   await window.__pocketDebug.send('sleep')               // 强制立即进入浅睡眠（按实体键唤醒）
 //   await window.__pocketDebug.send({ cmd: 'set', key: 1, cc: 24, value: 0, channel: 1 })
 // 不暴露 api 实例本身，避免外部误操作连接状态。
 Object.defineProperty(window, "__pocketDebug", {
