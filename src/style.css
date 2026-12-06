@@ -511,7 +511,7 @@ tr.changed td:first-child {
    grow 撑满 main。内部 grid 两行：标题栏 auto，日志 minmax(0,1fr)。 */
 .log-card {
   display: grid;
-  flex: 1 0 450px;
+  flex: 1 0 300px;
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
