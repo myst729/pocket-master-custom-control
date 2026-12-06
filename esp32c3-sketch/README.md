@@ -139,7 +139,6 @@ arduino-cli compile -b "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOn
 
 板型选项写全，产物才和 IDE 编译的等价（只写裸 FQBN 也能编译，但固件里嵌的 FQBN 字符串不同）。`-e` 把产物导出到本目录下的 `build/esp32.esp32.AirM2M_CORE_ESP32C3/`，其中的 `esp32c3-sketch.ino.merged.bin` 即烧录用固件。
 
-
 ---
 
 ## 5. 串口配置协议（手动调试用）
@@ -161,6 +160,7 @@ USB 串口为 115200 8N1，每行一个 JSON，以 `\n` 结束。配置通常由
 | `{"cmd":"forget"}`                                    | 忘记已学习 BLE 地址并立即重启（不动按键配置）                                                                     |
 | `{"cmd":"factory"}`                                   | 恢复出厂：清除学习地址 + 恢复默认按键表 + 关闭演出模式，重启后生效                                                |
 | `{"cmd":"reboot"}`                                    | 纯重启，保留用于需要完整重启的场景（不清 NVS）                                                                    |
+| `{"cmd":"help"}`                                      | 列出全部命令的用法与用途，应答 `text` 为多行文本；只读，不改状态。UI 无入口，仅 DevTools 调用                     |
 
 应答形如 `{"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.2","verbose":false,"emulate":false,"live":false}`；`verbose` / `emulate` / `live` 反映三个运行时开关的状态。`set` 越界等错误会返回 `{"ok":false,"cmd":"set","error":"out of range"}`。
 
@@ -169,6 +169,8 @@ USB 串口为 115200 8N1，每行一个 JSON，以 `\n` 结束。配置通常由
 `power` 应答形如 `{"ok":true,"cmd":"power","milliVolts":4000,"percent":80}`：`milliVolts` 是即时采样的电池电压（单位 mV），`percent` 是按 18650 电压曲线换算的电量百分比（0～100，仅供参考）。它只用于调试，上位机 UI 没有按钮，可通过串口监视器或 DevTools 的 `window.__pocketDebug.send("power")` 调用。注意电池开关断开时 VBAT 母线无电压，读到的是母线残压（约 150 mV），**不代表电池电压**。
 
 `sleep` 回包形如 `{"ok":true,"cmd":"sleep"}`，设备先回包再进入浅睡眠，走的是与空闲超时相同的路径（熄灯 → 关 BLE → `esp_light_sleep_start()`），但**绕过**充电/串口活动判断。串口不能唤醒，需按任一实体键；唤醒后 `esp_restart()` 重新初始化并重新 BLE 配对。同样只用于调试，UI 无按钮，用 `window.__pocketDebug.send("sleep")` 调用。
+
+`help` 回包的 `text` 是一段多行文本，按「查询 / 按键配置 / 运行时开关 / 维护」分组，每条命令都给出**可直接复制的完整 JSON 示例**（如 `{"cmd":"set","key":1,"cc":24,"value":0,"channel":1}`），并在下面标明每个参数的类型、取值范围和是否必填；开头还写明 DevTools 与串口助手两种调用方式。它只读、不改 NVS 与运行时状态，UI 无按钮，用 `window.__pocketDebug.send("help")` 调用。清单写在 `config_serial.cpp`，新增 / 调整命令时改那里即可，帮助内容始终与实际支持命令一致。
 
 两个注意点：
 

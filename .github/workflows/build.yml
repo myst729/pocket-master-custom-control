@@ -65,7 +65,7 @@ jobs:
 
   # Web 上位机：构建 docs/ 并提交回仓库，由 GitHub Pages 发布
   web:
-    if: false
+    # if: false
     name: Build Web & Publish
     runs-on: ubuntu-latest
     # 自动提交 docs/ 需要写权限

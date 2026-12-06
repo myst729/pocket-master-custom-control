@@ -152,6 +152,7 @@ setVerboseState(false);
 //   await window.__pocketDebug.send('live', { on: true })
 //   await window.__pocketDebug.send('power')               // 读取电池电压（mV）与电量百分比
 //   await window.__pocketDebug.send('sleep')               // 强制立即进入浅睡眠（按实体键唤醒）
+//   await window.__pocketDebug.send('help')                // 列出全部命令的用法与用途
 //   await window.__pocketDebug.send({ cmd: 'set', key: 1, cc: 24, value: 0, channel: 1 })
 // 不暴露 api 实例本身，避免外部误操作连接状态。
 Object.defineProperty(window, "__pocketDebug", {

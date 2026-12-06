@@ -31,6 +31,7 @@
   - [5.13 sleep（强制休眠）](#513-sleep强制休眠)
   - [5.14 错误含义](#514-错误含义)
   - [5.15 DevTools 调试入口](#515-devtools-调试入口)
+  - [5.16 help（命令帮助）](#516-help命令帮助)
 - [6. 上位机实现要点](#6-上位机实现要点)
   - [6.1 连接失败排查](#61-连接失败排查)
   - [6.2 连接状态与按钮对应表](#62-连接状态与按钮对应表)
@@ -168,6 +169,7 @@
 | `live`    | `on` (bool)，可省略             | 开关演出模式：禁止空闲睡眠、蓝灯呼吸；写 NVS；不传 `on` 则取反     | **仅 DevTools**（[5.11](#511-live演出模式)）    |
 | `power`   | 无                              | 调试：读取电池电压（mV）与电量百分比，不写 NVS                     | **仅 DevTools**（[5.12](#512-power电池状态)）   |
 | `sleep`   | 无                              | 调试：强制立即进入浅睡眠，按键唤醒后重启；绕过空闲/充电判断        | **仅 DevTools**（[5.13](#513-sleep强制休眠)）   |
+| `help`    | 无                              | 列出全部命令的用法与用途，固件返回多行文本；不改变任何状态         | **仅 DevTools**（[5.16](#516-help命令帮助)）    |
 
 下行（设备 → 上位机），每条响应都是一个 JSON 对象，含 `ok` 字段：
 
@@ -449,7 +451,7 @@ await window.__pocketDebug.send("sleep");
 
 ### 5.15 DevTools 调试入口
 
-UI 未暴露的命令（如 `factory`、`reboot`、`live`、`power`、`sleep`）可在浏览器 / Electron 的 DevTools 控制台直接发送：
+UI 未暴露的命令（如 `factory`、`reboot`、`live`、`power`、`sleep`、`help`）可在浏览器 / Electron 的 DevTools 控制台直接发送：
 
 ```js
 await window.__pocketDebug.send("factory");
@@ -459,6 +461,7 @@ await window.__pocketDebug.send("emulate"); // 切换按键模拟
 await window.__pocketDebug.send("live"); // 切换演出模式（禁止空闲睡眠）
 await window.__pocketDebug.send("power"); // 读取电池电压与电量
 await window.__pocketDebug.send("sleep"); // 强制立即休眠，按实体键唤醒
+await window.__pocketDebug.send("help"); // 列出全部命令的用法与用途
 await window.__pocketDebug.send({
   cmd: "set",
   key: 1,
@@ -470,6 +473,29 @@ await window.__pocketDebug.send({
 
 `send()` 返回设备应答的 Promise，默认超时由会话层决定，也可传第三个参数覆盖：`send('get', undefined, 5000)`。
 为避免污染全局，只暴露 `window.__pocketDebug` 一个对象（`enumerable: false`、不可覆写、对象已冻结），只含 `send()` 一个方法；不暴露 `api` 实例。日志开关直接用右上角的“日志”按钮，不再挂其他全局属性。
+
+### 5.16 help（命令帮助）
+
+忘记某个命令怎么用时，让设备自己列出来。UI 没有入口，仅通过 DevTools 发送：
+
+```js
+const res = await window.__pocketDebug.send("help");
+console.log(res.text); // 多行文本，含每个命令的用法与用途
+```
+
+应答中的 `text` 是一段多行文本，每条命令都给出可直接复制的 JSON 示例、参数含义和取值范围（省略号处为其余命令）：
+
+```json
+{
+  "ok": true,
+  "cmd": "help",
+  "text": "串口配置协议：每行一个 JSON 对象，必含字符串字段 cmd。\n调用：DevTools 用 window.__pocketDebug.send(\"命令\", {参数})；串口助手直接发 {\"cmd\":\"命令\",...参数} 加回车。\n...\n【按键配置】写 NVS，需再发 reload 才即时生效\n  {\"cmd\":\"set\",\"key\":1,\"cc\":24,\"value\":0,\"channel\":1}\n      改单个按键；4 个参数全部必填：\n        key=键号 1..8   cc=CC 号 0..127 或 255=禁用\n        value=发送值 0..127 或 254=循环/255=切换   channel=MIDI 通道 1..16\n..."
+}
+```
+
+在控制台里 `console.log(res.text)` 打印出来，是一份按「查询 / 按键配置 / 运行时开关 / 维护」分组的清单，每行命令都带完整 JSON 示例，不用再猜字段怎么传。
+
+`help` 只读，不改 NVS、不改运行时状态、不重启。命令清单写在固件里，所以帮助内容始终与实际支持的命令一致；新增 / 调整命令时只需改固件的 `config_serial.cpp`。
 
 ---
 

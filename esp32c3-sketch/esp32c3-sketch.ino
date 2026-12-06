@@ -60,7 +60,7 @@
 #include "keys.h"            // 按键映射（CC/值/通道）、去抖与长按连发
 #include "live_mode.h"       // 演出模式（NVS 持久化，禁止空闲睡眠）
 #include "power.h"           // 电池电压换算、充电检测与空闲浅睡眠
-#include "config_serial.h"   // USB 串口 JSON 配置协议：ping/get/set/reset/reload/forget/factory/reboot/verbose/emulate/live/power/sleep
+#include "config_serial.h"   // USB 串口 JSON 配置协议：ping/get/set/reset/reload/forget/factory/reboot/verbose/emulate/live/power/sleep/help
 #include "ble_peer.h"        // 已学习 BLE 对端地址的 NVS 持久化，以及 FUNCTION_PIN 短按/长按检测
 
 // ============================ 灵活配置 ============================

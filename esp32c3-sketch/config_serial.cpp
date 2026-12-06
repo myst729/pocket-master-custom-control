@@ -304,6 +304,49 @@ namespace ConfigSerial
         return;
       }
 
+      // 调试辅助：列出全部串口命令的用法与用途。UI 不暴露入口，仅通过
+      // DevTools 的 window.__pocketDebug.send("help") 调用；固件本身不限制来源。
+      // text 是一段可直接打印的多行文本，方便在控制台阅读。
+      if (strcmp(cmd, "help") == 0)
+      {
+        static const char kHelpText[] =
+            "串口配置协议：每行一个 JSON 对象，必含字符串字段 cmd。\n"
+            "调用：DevTools 用 window.__pocketDebug.send(\"命令\", {参数})；串口助手直接发 {\"cmd\":\"命令\",...参数} 加回车。\n"
+            "[参数] 必填=必须给；省略=可不给；true/false 是布尔值(不加引号)。\n"
+            "\n"
+            "【查询】\n"
+            "  {\"cmd\":\"ping\"}   探测设备，返回 product/version/verbose/emulate/live\n"
+            "  {\"cmd\":\"get\"}    读取当前按键表(返回每项的 key/cc/value/channel)\n"
+            "  {\"cmd\":\"power\"}  电池电压(milliVolts,mV)与电量(percent,0-100)\n"
+            "  {\"cmd\":\"help\"}   显示本帮助\n"
+            "\n"
+            "【按键配置】写 NVS，需再发 reload 才即时生效\n"
+            "  {\"cmd\":\"set\",\"key\":1,\"cc\":24,\"value\":0,\"channel\":1}\n"
+            "      改单个按键；4 个参数全部必填：\n"
+            "        key=键号 1..8   cc=CC 号 0..127 或 255=禁用\n"
+            "        value=发送值 0..127 或 254=循环/255=切换   channel=MIDI 通道 1..16\n"
+            "  {\"cmd\":\"reset\"}   恢复默认按键表并写 NVS\n"
+            "  {\"cmd\":\"reload\"}  把 NVS 表载入运行时，立即生效、串口不断连\n"
+            "\n"
+            "【运行时开关】不写 NVS(live 除外)，重启复位\n"
+            "  {\"cmd\":\"verbose\",\"on\":true}   BLE 扫描详细日志；on 必填\n"
+            "  {\"cmd\":\"emulate\",\"on\":true}   按键模拟；on 省略则取反\n"
+            "  {\"cmd\":\"live\",\"on\":true}      演出模式(禁睡眠+蓝灯呼吸)，写 NVS；on 省略则取反\n"
+            "\n"
+            "【维护】会重启，重启后 BLE 需重新配对\n"
+            "  {\"cmd\":\"sleep\"}    立即浅睡眠，按实体键唤醒后重启\n"
+            "  {\"cmd\":\"forget\"}   清除已学习 BLE 地址并重启，按键表不变\n"
+            "  {\"cmd\":\"factory\"}  清地址+恢复默认按键表+关演出模式，重启\n"
+            "  {\"cmd\":\"reboot\"}   纯重启，不清任何 NVS 数据";
+
+        JSONVar root;
+        root["ok"] = true;
+        root["cmd"] = "help";
+        root["text"] = kHelpText;
+        Serial.println(JSON.stringify(root));
+        return;
+      }
+
       replyError(cmd, "unknown cmd");
     }
 
