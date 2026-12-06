@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy"
     content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:;" />
   <title>Pocket Master Custom Control</title>
-  <link rel="icon" type="image/svg+xml" href="../assets/icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
 
@@ -128,9 +128,9 @@
        脚本按依赖顺序加载：protocol → client → transport → renderer（最后消费前三者）
        构建时四个标签会合并为一个 app.<hash>.js
        ========================================================================== -->
-  <script src="../core/protocol.js"></script>
-  <script src="../core/client.js"></script>
-  <script src="../transport/index.js"></script>
+  <script src="protocol.js"></script>
+  <script src="client.js"></script>
+  <script src="transport.js"></script>
   <script src="renderer.js"></script>
 </body>
 

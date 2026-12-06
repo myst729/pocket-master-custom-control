@@ -71,7 +71,7 @@
 | Arduino_JSON（作者 Arduino）           | 0.2.2    | 串口配置协议的 JSON 解析 / 生成     |
 | MIDI Library（作者 FortySevenEffects） | 5.0.2    | BLE-MIDI 的依赖                     |
 
-库管理器可能会把 `ArduinoBLE` 等也作为 BLE-MIDI 的依赖提示安装，照做即可；本工程实际走的是 NimBLE 分支。
+BLE-MIDI 2.2 的库元数据把 `ArduinoBLE` 列为依赖，库管理器可能会提示安装；本工程走 NimBLE 分支，源码从未 include ArduinoBLE、它也不参与编译，所以可装可不装（CI 不显式安装它，由 `lib install` 自动处理依赖）。
 
 注意两个容易踩的坑：
 

@@ -64,14 +64,12 @@
   display: none !important;
 }
 
-html {
-  height: 100%;
-}
-
+/* 至少占满一屏：够高时 main 用 flex-grow 撑满、日志区吃掉剩余空间；
+   太矮时内容把 body 撑开，页面自然出滚动条。绝不写死 height，否则矮窗口会裁掉内容。 */
 body {
-  display: grid;
-  grid-template-rows: auto 1fr;
-  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
   margin: 0;
   background: var(--bg);
   font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
@@ -82,11 +80,8 @@ body {
 .row {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-
-.row {
   flex-wrap: wrap;
+  gap: 10px;
 }
 
 .spacer {
@@ -261,15 +256,17 @@ header {
 
 /* ==========================================================================
    主区 main —— 标题
+   flex:1 0 auto：有剩余时撑满 body 的一屏；内容超出时不被压缩，而是撑开 body
+   让页面出滚动条。不设 overflow:hidden，避免裁掉内容。
    ========================================================================== */
 main {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
   max-width: 1200px;
   margin: 0 auto;
   padding: 16px;
-  overflow: hidden;
 }
 
 .page-title {
@@ -510,15 +507,19 @@ tr.changed td:first-child {
 /* ==========================================================================
    日志区 .log-card
    ========================================================================== */
-/* flex-grow 是相对 main（flex 列）撑高用；内部改为 grid 两行：标题栏 auto，日志 1fr */
+/* flex: 1 0 300px —— 基准高度 300px 是硬下限（窗口再矮也不缩），有空余时
+   grow 撑满 main。内部 grid 两行：标题栏 auto，日志 minmax(0,1fr)。 */
 .log-card {
   display: grid;
-  flex-grow: 1;
-  grid-template-rows: auto 1fr;
+  flex: 1 0 450px;
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
 }
 
+/* min-height:0 是关键：允许 pre 的高度小于其日志内容，overflow:auto 才会
+   在 pre 内部出滚动条；否则 pre 会把 log-card 和整页一起撑高。 */
 .log-card pre {
+  min-height: 0;
   margin: 10px 0 0;
   padding: 10px;
   border: 1px solid var(--line);

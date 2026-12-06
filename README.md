@@ -3,7 +3,7 @@
 供上位机（Web 版 / Electron 版共用同一套代码）通过 USB 配置 8 个按键的 `sendControlChange` 参数。
 
 - 上位机在线地址：[https://myst729.github.io/pocket-master-custom-control/](https://myst729.github.io/pocket-master-custom-control/)
-- 对应固件：[firmware/pocket-master-custom-control.bin](firmware/pocket-master-custom-control.bin)
+- 对应固件：[firmware/esp32c3-sketch.ino.merged.bin](firmware/esp32c3-sketch.ino.merged.bin)（源码见 [`esp32c3-sketch/`](esp32c3-sketch/)）
 
 ## 目录
 
@@ -26,10 +26,11 @@
   - [5.8 reboot](#58-reboot)
   - [5.9 verbose](#59-verbose)
   - [5.10 emulate（按键模拟）](#510-emulate按键模拟)
-  - [5.11 power（电池状态）](#511-power电池状态)
-  - [5.12 sleep（强制休眠）](#512-sleep强制休眠)
-  - [5.13 错误含义](#513-错误含义)
-  - [5.14 DevTools 调试入口](#514-devtools-调试入口)
+  - [5.11 live（演出模式）](#511-live演出模式)
+  - [5.12 power（电池状态）](#512-power电池状态)
+  - [5.13 sleep（强制休眠）](#513-sleep强制休眠)
+  - [5.14 错误含义](#514-错误含义)
+  - [5.15 DevTools 调试入口](#515-devtools-调试入口)
 - [6. 上位机实现要点](#6-上位机实现要点)
   - [6.1 连接失败排查](#61-连接失败排查)
   - [6.2 连接状态与按钮对应表](#62-连接状态与按钮对应表)
@@ -126,16 +127,16 @@
 
 默认值（出厂 / `reset` 后的状态）：
 
-| key | cc  | value | channel | 用途          |
-| --- | --- | ----- | ------- | ------------- |
-| 1   | 24  | 0     | 1       | Preset -      |
-| 2   | 25  | 0     | 1       | Preset +      |
-| 3   | 58  | 0     | 1       | Tuner GUI Off |
-| 4   | 58  | 127   | 1       | Tuner GUI On  |
-| 5   | 92  | 0     | 1       | Drum GUI Off  |
-| 6   | 92  | 127   | 1       | Drum GUI On   |
-| 7   | 93  | 0     | 1       | Drum Stop     |
-| 8   | 93  | 127   | 1       | Drum Play     |
+| 按键 | CC  | 值  | 通道 | 用途                   |
+| ---- | --- | --- | ---- | ---------------------- |
+| KEY1 | 24  | 0   | 1    | 预设切换（后退）       |
+| KEY2 | 25  | 0   | 1    | 预设切换（前进）       |
+| KEY3 | 92  | 255 | 1    | 鼓机界面显示（切换）   |
+| KEY4 | 93  | 255 | 1    | 鼓机播放/停止（切换）  |
+| KEY5 | 22  | 0   | 1    | 预设组切换（后退）     |
+| KEY6 | 23  | 0   | 1    | 预设组切换（前进）     |
+| KEY7 | 58  | 255 | 1    | 调音表界面显示（切换） |
+| KEY8 | 94  | 254 | 1    | 鼓机节奏型（循环）     |
 
 ---
 
@@ -144,28 +145,29 @@
 - `set` / `reset` 只写 NVS，**不立即改变当前运行时行为**；上位机在保存/恢复默认成功后自动发 `{"cmd":"reload"}`，固件重新从 NVS 载入按键表，立即生效；
 - `reload` 不重启、不重新建连，串口保持连接；`reboot` 命令仍保留，供以后需要完整重启的场景使用；
 - 清除已学习的 BLE 对端地址：上位机“清除配对信息”按钮发送 `{"cmd":"forget"}`，固件调用 `BlePeer::clearAddress()` 清除 NVS 中的 `blecfg/addr`，回包后立即重启，之后按名称重新搜索 Pocket Master。该命令**不改动按键配置**。
-- 恢复出厂：`{"cmd":"factory"}` 会同时清除已学习地址并把默认按键表写回 NVS，重启后全部生效。当前上位机 UI 未暴露该按钮，仅保留协议支持。
+- 恢复出厂：`{"cmd":"factory"}` 会同时清除已学习地址、把默认按键表写回 NVS、关闭演出模式，重启后全部生效。当前上位机 UI 未暴露该按钮，仅保留协议支持。
 
 ---
 
 ## 4. 命令一览
 
-上行（上位机 → 设备），`cmd` 字段为命令名。「UI 入口」列标为**仅 DevTools** 的命令没有界面按钮，需在浏览器控制台用 `window.__pocketDebug.send()` 调用（见 [5.14 节](#514-devtools-调试入口)）。
+上行（上位机 → 设备），`cmd` 字段为命令名。「UI 入口」列标为**仅 DevTools** 的命令没有界面按钮，需在浏览器控制台用 `window.__pocketDebug.send()` 调用（见 [5.15 节](#515-devtools-调试入口)）。
 
-| cmd       | 额外字段                        | 说明                                                           | UI 入口                                         |
-| --------- | ------------------------------- | -------------------------------------------------------------- | ----------------------------------------------- |
-| `ping`    | 无                              | 探测设备是否在线                                               | 自动（连接探测）                                |
-| `get`     | 无                              | 读取当前全部配置                                               | 「读取配置」按钮                                |
-| `set`     | `key`, `cc`, `value`, `channel` | 修改单个按键                                                   | 「保存修改」按钮                                |
-| `reset`   | 无                              | 按键配置恢复出厂默认值（写 NVS）                               | 「恢复默认」按钮                                |
-| `reload`  | 无                              | 重新载入 NVS 按键表，立即生效（不重启、不断连）                | 自动（保存 / 恢复默认后）                       |
-| `forget`  | 无                              | 忘记已学习 BLE 地址并重启（按键配置不变）                      | 「清除配对信息」按钮                            |
-| `verbose` | `on` (bool)                     | 运行时开关 BLE 扫描详细日志，不重启、不写 NVS                  | 「详细日志」按钮                                |
-| `factory` | 无                              | 恢复出厂：清地址 + 默认按键表，重启后生效                      | **仅 DevTools**（[5.7](#57-factory)）           |
-| `reboot`  | 无                              | 纯重启，保留用于需要完整重启的场景（不清 NVS）                 | **仅 DevTools**（[5.8](#58-reboot)）            |
-| `emulate` | `on` (bool)，可省略             | 运行时开关按键模拟：未配对时打日志并推进状态；不传 `on` 则取反 | **仅 DevTools**（[5.10](#510-emulate按键模拟)） |
-| `power`   | 无                              | 调试：读取电池电压（mV）与电量百分比，不写 NVS                 | **仅 DevTools**（[5.11](#511-power电池状态)）   |
-| `sleep`   | 无                              | 调试：强制立即进入浅睡眠，按键唤醒后重启；绕过空闲/充电判断    | **仅 DevTools**（[5.12](#512-sleep强制休眠)）   |
+| cmd       | 额外字段                        | 说明                                                               | UI 入口                                         |
+| --------- | ------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------- |
+| `ping`    | 无                              | 探测设备是否在线                                                   | 自动（连接探测）                                |
+| `get`     | 无                              | 读取当前全部配置                                                   | 「读取配置」按钮                                |
+| `set`     | `key`, `cc`, `value`, `channel` | 修改单个按键                                                       | 「保存修改」按钮                                |
+| `reset`   | 无                              | 按键配置恢复出厂默认值（写 NVS）                                   | 「恢复默认」按钮                                |
+| `reload`  | 无                              | 重新载入 NVS 按键表，立即生效（不重启、不断连）                    | 自动（保存 / 恢复默认后）                       |
+| `forget`  | 无                              | 忘记已学习 BLE 地址并重启（按键配置不变）                          | 「清除配对信息」按钮                            |
+| `verbose` | `on` (bool)                     | 运行时开关 BLE 扫描详细日志，不重启、不写 NVS                      | 「详细日志」按钮                                |
+| `factory` | 无                              | 恢复出厂：清除学习地址 + 恢复默认按键表 + 关闭演出模式，重启后生效 | **仅 DevTools**（[5.7](#57-factory)）           |
+| `reboot`  | 无                              | 纯重启，保留用于需要完整重启的场景（不清 NVS）                     | **仅 DevTools**（[5.8](#58-reboot)）            |
+| `emulate` | `on` (bool)，可省略             | 运行时开关按键模拟：未配对时打日志并推进状态；不传 `on` 则取反     | **仅 DevTools**（[5.10](#510-emulate按键模拟)） |
+| `live`    | `on` (bool)，可省略             | 开关演出模式：禁止空闲睡眠、蓝灯呼吸；写 NVS；不传 `on` 则取反     | **仅 DevTools**（[5.11](#511-live演出模式)）    |
+| `power`   | 无                              | 调试：读取电池电压（mV）与电量百分比，不写 NVS                     | **仅 DevTools**（[5.12](#512-power电池状态)）   |
+| `sleep`   | 无                              | 调试：强制立即进入浅睡眠，按键唤醒后重启；绕过空闲/充电判断        | **仅 DevTools**（[5.13](#513-sleep强制休眠)）   |
 
 下行（设备 → 上位机），每条响应都是一个 JSON 对象，含 `ok` 字段：
 
@@ -193,9 +195,12 @@
   "product": "pocket-master-custom-control",
   "version": "v0.2.2",
   "verbose": false,
-  "emulate": false
+  "emulate": false,
+  "live": false
 }
 ```
+
+`verbose` / `emulate` / `live` 分别反映扫描详细日志、按键模拟、演出模式三个运行时开关的状态。
 
 ### 5.2 get
 
@@ -214,12 +219,12 @@
   "keys": [
     { "key": 1, "cc": 24, "value": 0, "channel": 1 },
     { "key": 2, "cc": 25, "value": 0, "channel": 1 },
-    { "key": 3, "cc": 58, "value": 0, "channel": 1 },
-    { "key": 4, "cc": 58, "value": 127, "channel": 1 },
-    { "key": 5, "cc": 92, "value": 0, "channel": 1 },
-    { "key": 6, "cc": 92, "value": 127, "channel": 1 },
-    { "key": 7, "cc": 93, "value": 0, "channel": 1 },
-    { "key": 8, "cc": 93, "value": 127, "channel": 1 }
+    { "key": 3, "cc": 92, "value": 255, "channel": 1 },
+    { "key": 4, "cc": 93, "value": 255, "channel": 1 },
+    { "key": 5, "cc": 22, "value": 0, "channel": 1 },
+    { "key": 6, "cc": 23, "value": 0, "channel": 1 },
+    { "key": 7, "cc": 58, "value": 255, "channel": 1 },
+    { "key": 8, "cc": 94, "value": 254, "channel": 1 }
   ]
 }
 ```
@@ -295,19 +300,19 @@
 
 ### 5.7 factory
 
-恢复出厂设置，同时清除已学习地址和按键配置：
+恢复出厂设置，同时清除已学习地址、按键配置和演出模式：
 
 ```json
 { "cmd": "factory" }
 ```
 
-固件先 `BlePeer::clearAddress()` 清地址，再 `Keys::resetStored()` 把默认按键表写回 NVS，回包后重启：
+固件先 `BlePeer::clearAddress()` 清除学习地址，再 `Keys::resetStored()` 把默认按键表写回 NVS，并用 `LiveMode::setLive(false)` 关闭演出模式，回包后重启：
 
 ```json
 { "ok": true, "cmd": "factory" }
 ```
 
-重启后按名称重新搜索，按键表也回到默认值。当前上位机 UI 未暴露此命令，可通过串口直接发送；硬件上长按 ERASE 引脚（GPIO5）3 秒效果相同（清配对地址 + 默认按键表 + 重启），见固件 README 的引脚定义。
+重启后按名称重新搜索，按键表回到默认值，演出模式关闭（蓝灯不再呼吸）。当前上位机 UI 未暴露此命令，可通过串口直接发送。**注意**：硬件上 FUNCTION 键（GPIO5）长按 3 秒**只清配对地址并重启，不恢复按键表、不关演出模式**（演出/排练中误恢复默认配置的代价太高），与 `forget` 等价而非 `factory`。完整恢复出厂只能用本命令，见固件 README 的引脚定义。
 
 ### 5.8 reboot
 
@@ -343,7 +348,7 @@
 
 ### 5.10 emulate（按键模拟）
 
-UI 未暴露此开关，通过 DevTools 发送（详见 [5.14 节](#514-devtools-调试入口)）：
+UI 未暴露此开关，通过 DevTools 发送（详见 [5.15 节](#515-devtools-调试入口)）：
 
 ```js
 await window.__pocketDebug.send("emulate"); // 取反切换
@@ -363,7 +368,30 @@ await window.__pocketDebug.send("emulate", { on: true }); // 显式打开
 
 `emulate` 只在未配对时生效；已配对时普通键正常发送给 PM、不打按键日志（禁用键除外，它配对时也打日志，见 [2.3 节](#23-cc--255禁用按键)）。运行时开关，不写 NVS，设备重启后复位为关闭。`ping` 应答里的 `emulate` 字段反映当前状态。
 
-### 5.11 power（电池状态）
+### 5.11 live（演出模式）
+
+**舞台演出时禁止设备进入空闲睡眠**，避免演出中途休眠、按键唤醒后还要重新 BLE 配对造成中断。UI 未暴露入口，通过 DevTools 发送（详见 [5.15 节](#515-devtools-调试入口)）：
+
+```js
+await window.__pocketDebug.send("live"); // 取反切换
+await window.__pocketDebug.send("live", { on: true }); // 显式打开
+```
+
+响应：
+
+```json
+{ "ok": true, "cmd": "live", "on": true }
+```
+
+- `on: true`：持续刷新空闲计时，30 分钟无操作也不会睡；已配对时**蓝灯呼吸**提示当前处于演出模式。
+- `on: false`（默认）：恢复正常的空闲睡眠逻辑（电池供电 + 无充电 + 无串口活动，30 分钟后睡）。
+- 状态**写 NVS，掉电保持**；`ping` 应答里的 `live` 字段反映当前状态。
+- `sleep` 调试命令仍可强制休眠，与演出模式不冲突。
+- 实体入口：FUNCTION 键（GPIO5，藏在外壳小孔里）**短按**即可切换演出模式，无需上位机；短按会打一行 `[按键] FUNCTION 短按：演出模式已开启/关闭`。长按则是清除配对地址，见 [6.1 节](#61-连接失败排查) 末条。
+
+指示灯优先级（蓝灯）：**BLE 未配对慢闪 > 演出模式呼吸 > 已配对熄灭**。未配对是异常状态，始终盖过演出模式提示。
+
+### 5.12 power（电池状态）
 
 仅用于调试，UI 未暴露入口，通过 DevTools 发送：
 
@@ -381,7 +409,9 @@ await window.__pocketDebug.send("power");
 - `percent`：按 18650 电压曲线换算的电量百分比，0～100，仅供参考。
 - 只读命令，不写 NVS、不改运行时状态、不断连；采样约 20 ms。
 
-### 5.12 sleep（强制休眠）
+> 注：电池开关断开时 VBAT 母线无电压，此命令读到的是母线残压（约 150 mV），**不代表电池电压**。
+
+### 5.13 sleep（强制休眠）
 
 仅用于调试，UI 未暴露入口，通过 DevTools 发送：
 
@@ -398,13 +428,13 @@ await window.__pocketDebug.send("sleep");
 - 收到后设备立即走与空闲超时相同的浅睡眠路径：熄灯 → 关闭 BLE 射频 → `esp_light_sleep_start()`。
 - **绕过** `isCharging()` 与 `lastRxAgeMs()` 两道空闲判断，插着 USB 或上位机正在配置时也会睡。
 - 唤醒源只有 8 个实体按键（低电平触发），**串口不能唤醒**；醒来后执行 `esp_restart()`，重新初始化并重新 BLE 配对。
-- 串口不会触发断连事件，但重启后上位机界面的按键表仍是旧值，需手动点一次「读取配置」。
+- 串口不会触发断连事件；设备重启后上位机重新连接时会自动读取配置，无需手动点「读取配置」。
 - **上位机侧的配合**：收到 `sleep` 的 `ok` 回包后，上位机会关闭端口并进入暂停态（状态栏显示「连接已断开」，顶栏按钮显示「连接设备」）。暂停期间**不打开任何端口**，只定时枚举端口列表，因此不会因扫描时 DTR/RTS 抖动而把刚睡下的设备唤醒；设备仍插在 USB 上时端口 id 不变，不会触发重连。
   - **重新插拔 USB** 会产生新的端口对象（新 id），上位机检测到后自动恢复扫描并连接——打开端口时的 DTR/RTS 抖动会复位唤醒设备。设备在别处休眠后再拿来插 USB，走的是同一条路径。
   - **按实体键唤醒但未拔插 USB**：端口 id 不变，上位机无法感知，需手动点一次顶栏「连接设备」（提示为「休眠中的设备会被唤醒」）。
   - 空闲自动休眠（30 分钟）在正常连接场景下不会发生：上位机心跳每 2 秒 ping 一次，会持续刷新设备的串口活动计时。
 
-### 5.13 错误含义
+### 5.14 错误含义
 
 | error                       | 触发条件                                                     |
 | --------------------------- | ------------------------------------------------------------ |
@@ -417,15 +447,16 @@ await window.__pocketDebug.send("sleep");
 
 > 以上除 `invalid json` / `missing cmd` 外，`cmd` 字段都会原样回传。
 
-### 5.14 DevTools 调试入口
+### 5.15 DevTools 调试入口
 
-UI 未暴露的命令（如 `factory`、`reboot`、`power`、`sleep`）可在浏览器 / Electron 的 DevTools 控制台直接发送：
+UI 未暴露的命令（如 `factory`、`reboot`、`live`、`power`、`sleep`）可在浏览器 / Electron 的 DevTools 控制台直接发送：
 
 ```js
 await window.__pocketDebug.send("factory");
 await window.__pocketDebug.send("reboot");
 await window.__pocketDebug.send("verbose", { on: true });
 await window.__pocketDebug.send("emulate"); // 切换按键模拟
+await window.__pocketDebug.send("live"); // 切换演出模式（禁止空闲睡眠）
 await window.__pocketDebug.send("power"); // 读取电池电压与电量
 await window.__pocketDebug.send("sleep"); // 强制立即休眠，按实体键唤醒
 await window.__pocketDebug.send({
@@ -461,7 +492,7 @@ await window.__pocketDebug.send({
 
 | 提示                                       | 含义                                                          | 处理                                                                                                |
 | ------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 设备标识不匹配                             | ping 有响应，但 `product` 不是 `pocket-master-custom-control` | 确认烧录的是本仓库 `firmware/pocket-master-custom-control.bin`                                      |
+| 设备标识不匹配                             | ping 有响应，但 `product` 不是 `pocket-master-custom-control` | 确认烧录的是本仓库 `firmware/esp32c3-sketch.ino.merged.bin`                                         |
 | 设备未回应 ping                            | 端口打开了，但收不到 JSON 响应                                | 确认选中的是 CH343P 的 COM 口、USB CDC On Boot 为 Disabled；关闭占用串口的串口监视器                |
 | 串口打开失败                               | 端口被占用或已被拔掉                                          | 关闭 Arduino 串口监视器 / 其他上位机后重试                                                          |
 | 未找到设备，请点击“选择设备”（仅浏览器版） | Web Serial 只自动连接曾授权过的端口                           | 浏览器版首次使用点右上角“选择设备”完成授权；Electron 版主进程已放行权限，启动即自动扫描，无需此按钮 |
@@ -476,6 +507,7 @@ await window.__pocketDebug.send({
 - 右上角“日志”可打开收发记录（默认关闭）；面板关闭时仍会在内存里保留最近 300 行，打开后一次性回填，方便回看故障发生前的日志。“清空”按钮会同时清掉缓冲。
 - “清空”左侧的“详细日志”按钮可**在运行时**开关固件的 BLE 扫描日志，无需重刷固件，排查完关掉即可；它控制的是串口上的流量，前端缓冲不受影响。
 - 未配对时按键会在日志里打印一行青色的 `[按键] KEYn → CCx = v (CHc)`（禁用键为 `[按键] KEYn → 禁用，未发送`）；配合 DevTools 的 `emulate` 开关（见 5.10 节）可在不接 Pocket Master 的情况下验证循环 / 切换序列。
+- 设备上的 **FUNCTION 键**（GPIO5，藏在外壳小孔里，需牙签/回形针触发，正常踩踏不会误触）：短按切换演出模式（见 [5.11 节](#511-live演出模式)）；长按 3 秒时红→黄→蓝三灯逐秒渐亮作为进度提示，三灯全亮即清除配对地址并重启，**按键表不变**。渐亮是累积保持的（每秒亮一盏、到顶保持），所以想切演出模式的人在红灯亮起时就知道该松手了。
 
 ### 6.2 连接状态与按钮对应表
 

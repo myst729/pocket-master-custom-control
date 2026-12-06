@@ -21,10 +21,10 @@ const OUT = path.join(ROOT, dist.trim());
 // 按依赖顺序合并：protocol 定义 MidiProtocol，client 定义 MidiCore，
 // transport 定义 createTransport，renderer 最后消费它们。
 const JS_FILES = [
-  "src/core/protocol.js",
-  "src/core/client.js",
-  "src/transport/index.js",
-  "src/renderer/renderer.js",
+  "src/protocol.js",
+  "src/client.js",
+  "src/transport.js",
+  "src/renderer.js",
 ];
 
 const hash8 = (buf) =>
@@ -80,7 +80,7 @@ const jsBuf = Buffer.from(
 
 // CSS：单独压缩
 const cssSrc = fs.readFileSync(
-  path.join(ROOT, "src/renderer/style.css"),
+  path.join(ROOT, "src/style.css"),
   "utf8",
 );
 const cssBuf = Buffer.from(
@@ -93,7 +93,7 @@ const cssBuf = Buffer.from(
 
 // 图标：构建时内联进 HTML。SVG 本身就是文本，data URI 比单独发一个带 hash 的文件
 // 更省事（少一个请求，图标改了随 index.html 一起更新，无需维护 hash 文件名）。
-// Electron 走 file:// 时仍直接读 ../assets/icon.svg；窗口图标另由主进程的 icon.png 决定。
+// Electron 走 file:// 时仍直接读 assets/icon.svg；窗口图标另由主进程的 icon.png 决定。
 const iconSvg = fs
   .readFileSync(path.join(ROOT, "src/assets/icon.svg"), "utf8")
   .trim();
@@ -107,7 +107,7 @@ write(cssFile, cssBuf);
 
 // HTML：把图标换成内联 data URI，其余资源引用改为带 hash 的扁平路径，
 // 四个 script 合并为一个 app.<hash>.js
-let html = fs.readFileSync(path.join(ROOT, "src/renderer/index.html"), "utf8");
+let html = fs.readFileSync(path.join(ROOT, "src/index.html"), "utf8");
 html = html
   .replace(
     /<link rel="icon"[^>]*\/>/,
@@ -115,7 +115,7 @@ html = html
   )
   .replace('href="style.css"', `href="./${cssFile}"`)
   .replace(
-    /(\s*)<script src="\.\.\/core\/protocol\.js"><\/script>\s*<script src="\.\.\/core\/client\.js"><\/script>\s*<script src="\.\.\/transport\/index\.js"><\/script>\s*<script src="renderer\.js"><\/script>/,
+    /(\s*)<script src="protocol\.js"><\/script>\s*<script src="client\.js"><\/script>\s*<script src="transport\.js"><\/script>\s*<script src="renderer\.js"><\/script>/,
     `$1<script src="./${appFile}"></script>`,
   );
 const htmlBefore = Buffer.byteLength(html);

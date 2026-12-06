@@ -8,7 +8,7 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
 const PORT = Number(process.env.PORT) || 5173;
-const ENTRY = "/src/renderer/index.html";
+const ENTRY = "/src/index.html";
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",

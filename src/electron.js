@@ -5,11 +5,11 @@ const path = require("path");
 // backgroundColor 必须在此指定（首帧 CSS 还没加载），值需与 style.css 的 --bg 一致。
 const WINDOW_CONFIG = Object.freeze({
   WIDTH: 1080,
-  HEIGHT: 760,
+  HEIGHT: 750,
   TITLE: "Pocket Master Custom Control",
   BACKGROUND: "#14161a",
-  ICON: path.join(__dirname, "..", "assets", "icon.png"),
-  PAGE: path.join(__dirname, "..", "renderer", "index.html"),
+  ICON: path.join(__dirname, "assets", "icon.png"),
+  PAGE: path.join(__dirname, "index.html"),
 });
 
 let win = null;

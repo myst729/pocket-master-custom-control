@@ -1,19 +1,43 @@
 # 预编译固件
 
-`pocket-master-custom-control.bin` 是 ESP32-C3 控制端的预编译固件（**v0.2.2**），随上位机仓库附带，便于不搭 Arduino 环境也能直接烧录。上位机通过 USB 串口配置按键时，设备必须运行这份固件。
+`esp32c3-sketch.ino.merged.bin` 是 ESP32-C3 控制端的预编译固件（**v0.2.2**），随上位机仓库附带，便于不搭 Arduino 环境也能直接烧录。上位机通过 USB 串口配置按键时，设备必须运行这份固件。
 
-- 固件源码（Arduino sketch）：[esp32c3-pocket-master-custom-control](https://github.com/myst729/arduino-playground/tree/master/src/esp32c3-pocket-master-custom-control)
-- 源码侧文档（硬件、依赖、协议、目录结构）：见源码目录的 `README.md`
+- 固件源码（Arduino sketch）：本仓库的 [`esp32c3-sketch/`](../esp32c3-sketch/)
+- 源码侧文档（硬件、依赖、协议、目录结构）：见 [`esp32c3-sketch/README.md`](../esp32c3-sketch/README.md)
 - 上位机 / 协议文档：[项目 README](../README.md)
 - 上位机在线版：<https://myst729.github.io/pocket-master-custom-control/>
 
 ## 烧录
 
-需要 Python 版 `esptool`（`pip install esptool`）。
+本目录已备好一键脚本 `_flash.sh`，前提是 **`esptool` 已在 PATH 中**：
 
 ```bash
-esptool --chip esp32c3 --baud 921600 write-flash 0x0 pocket-master-custom-control.bin
+sh _flash.sh
 ```
+
+脚本会先切到自身所在目录，所以从任何位置调用都可以。它实际执行的是：
+
+```bash
+esptool --chip esp32c3 --baud 921600 write-flash 0x0 esp32c3-sketch.ino.merged.bin
+```
+
+### 关于 esptool
+
+`esptool` 是 Espressif 官方的 Python 工具，不是 Arduino IDE 里直接可用的命令，需要单独装：
+
+- 官方安装文档：[esptool — How to Install](https://docs.espressif.com/projects/esptool/en/latest/esp32/installation.html#how-to-install)
+- 需要 Python **3.10 或更新**版本：[python.org/downloads](https://www.python.org/downloads/)
+- 装好 Python 后执行：
+
+  ```bash
+  pip install esptool
+  ```
+
+  若 `pip` 不在 PATH，可改用 `python -m pip install esptool` 或 `pip3 install esptool`。装完用 `esptool version` 验证。
+
+Windows 常见坑：如果提示找不到 `esptool` 命令，把 Python 安装目录下的 `Scripts\` 加进 PATH；微软商店版 Python 可能只有 `python -m esptool` 可用，这种情况下需要手敲完整烧录命令（把 `esptool` 换成 `python -m esptool`），`_flash.sh` 本身仍调用 `esptool`。
+
+不想装 Python 的话，也可以用官方 [GitHub Releases](https://github.com/espressif/esptool/releases) 提供的预编译包，下载后把所在目录加进 PATH；注意预编译包只覆盖部分系统/架构，且可能被杀毒软件误报。
 
 烧录前注意：
 
@@ -37,4 +61,12 @@ esptool --chip esp32c3 --baud 921600 write-flash 0x0 pocket-master-custom-contro
 
 ## 从源码重新编译
 
-改动固件逻辑或协议后需用 Arduino IDE 重新编译生成 bin：板型选 `esp32:esp32:AirM2M_CORE_ESP32C3`，`USB CDC On Boot` 保持 Disabled，其余设置见源码 README。把编译得到的 bin 覆盖本目录同名文件即可；同时更新上面标注的版本号。
+改动固件逻辑或协议后需重新编译生成 bin：板型选 `esp32:esp32:AirM2M_CORE_ESP32C3`，`USB CDC On Boot` 保持 Disabled，其余设置见源码 README。
+
+Arduino IDE 里用「项目 → 导出编译的二进制」；命令行等价写法（把 `arduino-cli` 加入 PATH 后，在 [`esp32c3-sketch/`](../esp32c3-sketch/) 目录里执行）：
+
+```bash
+arduino-cli compile -b "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOnBoot=default,CPUFreq=160,FlashFreq=80,PartitionScheme=default,DebugLevel=none,EraseFlash=none" -e
+```
+
+板型选项写全，产物才和 IDE 编译的等价（只写裸 FQBN 也能编译，但固件里嵌的 FQBN 字符串不同）。`-e` 把产物导出到 `esp32c3-sketch/build/esp32.esp32.AirM2M_CORE_ESP32C3/`，其中的 `esp32c3-sketch.ino.merged.bin` 即烧录用固件。

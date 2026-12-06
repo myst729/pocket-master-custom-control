@@ -6,7 +6,7 @@ const PORT_WATCH_MS = 400; // 暂停态检测“重新插拔”的间隔：只�
 const LOG_SWITCH_DEFAULT = false; // 日志默认开关
 const MAX_LOG_LINES = 300; // 日志环形缓冲上限，DOM 与内存都按这个数量裁剪
 
-// 设备 CC 数据与“切换”标记由协议层统一提供（见 src/core/protocol.js）
+// 设备 CC 数据与“切换”标记由协议层统一提供（见 src/protocol.js）
 const {
   DISABLED_CC,
   CYCLE_VALUE,
@@ -148,6 +148,8 @@ setVerboseState(false);
 //   await window.__pocketDebug.send('verbose', { on: true })
 //   await window.__pocketDebug.send('emulate')             // 切换按键模拟（未配对时打日志+推进状态）
 //   await window.__pocketDebug.send('emulate', { on: true })
+//   await window.__pocketDebug.send('live')                // 切换演出模式（禁止空闲睡眠，蓝灯呼吸）
+//   await window.__pocketDebug.send('live', { on: true })
 //   await window.__pocketDebug.send('power')               // 读取电池电压（mV）与电量百分比
 //   await window.__pocketDebug.send('sleep')               // 强制立即进入浅睡眠（按实体键唤醒）
 //   await window.__pocketDebug.send({ cmd: 'set', key: 1, cc: 24, value: 0, channel: 1 })

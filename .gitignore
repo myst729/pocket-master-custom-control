@@ -1,6 +1,7 @@
-node_modules/
+build/
 dist/
 dist-web/
 dist-electron/
+node_modules/
 out/
 *.log

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "ESP32C3 BLE MIDI Control for Sonicake Pocket Master",
   "author": "Leo Deng",
-  "main": "src/main/index.js",
+  "main": "src/electron.js",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -12,6 +12,7 @@
     "build": "npm run build:web && npm run build:electron",
     "build:web": "node scripts/build-web.js",
     "build:electron": "electron-builder",
+    "build:firmware": "sh esp32c3-sketch/_build.sh",
     "pub": "npm run build:web -- docs"
   },
   "devDependencies": {
@@ -48,6 +49,18 @@
           "target": "zip",
           "arch": [
             "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "icon": "src/assets/icon.png",
+      "category": "Utility",
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
             "x64"
           ]
         }

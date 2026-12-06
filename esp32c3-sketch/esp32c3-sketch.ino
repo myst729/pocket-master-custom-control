@@ -66,7 +66,7 @@
 // ============================ 灵活配置 ============================
 
 #define CONFIG_PRODUCT "pocket-master-custom-control"
-#define CONFIG_VERSION "v0.2.2"
+#define CONFIG_VERSION "v0.2.3"
 #define CONFIG_AUTHOR "Leo DENG"
 #define POCKET_MASTER_BLE "Pocket Master BLE" // Sonicake Pocket Master 广播名称，请不要更改！
 #define PEER_FALLBACK_MS 30000                // 按地址回配 30 秒超时，退回按名称搜索

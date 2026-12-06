@@ -1,3 +1,5 @@
+# 主构建流程：Electron 三平台 + ESP32-C3 固件 + Web 产物
+# 触发：push 到 master，或在 Actions 页面手动触发
 name: Build
 
 on:
@@ -7,10 +9,12 @@ on:
   workflow_dispatch:
 
 env:
+  # macOS 上不自动寻找签名身份，避免没有证书时构建失败
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
 jobs:
-  build:
+  # Electron 上位机：Windows / macOS / Linux 三个平台
+  electron:
     name: Build Electron (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -18,9 +22,13 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact: windows
+            artifact: electron_windows
           - os: macos-latest
-            artifact: macos
+            artifact: electron_macos
+          - os: ubuntu-latest
+            artifact: electron_linux
+        # exclude:
+        #   - os: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
 
@@ -29,12 +37,22 @@ jobs:
           node-version: '24'
           cache: npm
 
+      # AppImage / Electron 在 Ubuntu runner 上需要的系统库
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libgtk-3-0 libnss3 libxss1 libxtst6 \
+            libopenjp2-tools libfuse2 xvfb
+
       - name: Install Dependencies
         run: npm ci
 
       - name: Build Application
         run: npm run build:electron -- --publish never
 
+      # 三个平台产物统一收集，名字由 matrix.artifact 决定
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -42,12 +60,15 @@ jobs:
           path: |
             dist-electron/*.exe
             dist-electron/*.zip
+            dist-electron/*.AppImage
           if-no-files-found: error
 
-  # 构建 Web 版并提交回 docs/，由 GitHub Pages（分支 master /docs）发布
+  # Web 上位机：构建 docs/ 并提交回仓库，由 GitHub Pages 发布
   web:
+    if: false
     name: Build Web & Publish
     runs-on: ubuntu-latest
+    # 自动提交 docs/ 需要写权限
     permissions:
       contents: write
     steps:
@@ -64,6 +85,7 @@ jobs:
       - name: Build Web
         run: npm run pub
 
+      # docs/ 没变化就退出，避免 CI 自己触发下一次空提交
       - name: Commit docs
         run: |
           if [ -z "$(git status --porcelain docs)" ]; then
@@ -75,3 +97,44 @@ jobs:
           git add docs
           git commit -m "chore: 更新 Web 产物 docs/"
           git push
+
+  # 固件：固定 core 与库版本；只上传 artifact，不自动改 firmware/ 里的预编译 bin
+  firmware:
+    name: Build Firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # 钉到与本地实测一致的 arduino-cli 版本
+      - name: Setup Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+        with:
+          version: "1.6.0"
+
+      # 加 Espressif 索引并安装对应 core
+      - name: Install ESP32 core
+        run: |
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@4.0.0
+
+      # 版本钉死，避免 CI 拉到新版库后行为漂移
+      - name: Install pinned libraries
+        run: |
+          arduino-cli lib install \
+            "BLE-MIDI@2.2" \
+            "NimBLE-Arduino@2.6.0" \
+            "MIDI Library@5.0.2" \
+            "Arduino_JSON@0.2.2"
+
+      # 复用仓库里的 _build.sh，避免 FQBN 在 workflow 和脚本里各写一份
+      - name: Compile firmware
+        run: sh esp32c3-sketch/_build.sh
+
+      # 产物是 merged.bin，用于烧录
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware_esp32c3
+          path: esp32c3-sketch/build/esp32.esp32.AirM2M_CORE_ESP32C3/esp32c3-sketch.ino.merged.bin
+          if-no-files-found: error

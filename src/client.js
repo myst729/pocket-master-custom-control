@@ -1,5 +1,5 @@
 // 平台无关的设备会话层：请求排队、响应匹配、心跳、扫描自动连接。
-// 它不认识具体串口实现，只依赖一个 transport 对象（见 src/transport/index.js）：
+// 它不认识具体串口实现，只依赖一个 transport 对象（见 src/transport.js）：
 //   list()        -> Promise<[{ id, label, vendorId, manufacturer, pnpId }]>  只枚举，不打开端口
 //   open(id)      -> Promise<void>   打开失败时抛错
 //   write(text)   -> Promise<void>  写入失败时 reject，不能只吞掉错误
@@ -11,7 +11,7 @@
 // 通过 window.MidiCore.createClient() 提供会话层工厂，UI 层只需依赖这一个对象。
 // 包一层 IIFE，避免与其他以 <script> 方式共存的模块发生顶层名字冲突。
 (function () {
-  // 端口评分与传输层标签共用协议层的 DEVICE.VENDORS，改硬件只改 src/core/protocol.js 的 DEVICE
+  // 端口评分与传输层标签共用协议层的 DEVICE.VENDORS，改硬件只改 src/protocol.js 的 DEVICE
   const { VENDORS } = window.MidiProtocol.DEVICE;
 
   // CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开串口时可能使 ESP32 复位，留出稳定时间
