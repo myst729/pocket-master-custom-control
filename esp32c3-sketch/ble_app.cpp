@@ -123,7 +123,7 @@ namespace BleApp
 
     if (!sConnected || !sSendCc)
     {
-      // 未配对：按键效果只在上位机日志里可见（不占用 BLE 发送）。
+      // 未配对：按键效果只在上位机日志里可见（不占用蓝牙发送）。
       Serial.printf("[按键] KEY%u → CC%u = %u (CH%u)\n", key, cc, value, channel);
       // 模拟模式放行状态推进，未开启则让 Keys 回滚，保证与对端所见一致。
       return sEmulate;

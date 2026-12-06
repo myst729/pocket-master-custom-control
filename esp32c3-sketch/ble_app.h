@@ -1,4 +1,4 @@
-// BLE 配对管理与胶水逻辑
+// 蓝牙配对管理与胶水逻辑
 //
 // 从 .ino 抽出的部分：配对状态、对端地址学习、按地址回配超时、FUNCTION 键、
 // 演出模式（live）指示灯决策，以及空闲睡眠的进入流程。
@@ -51,6 +51,6 @@ namespace BleApp
   // reason 用于日志区分触发来源：空闲超时 / 调试命令。
   void enterIdleSleep(const char *reason = "长时间无操作");
 
-  bool isConnected(); // BLE 是否已配对
+  bool isConnected(); // 蓝牙是否已配对
 
 } // namespace BleApp

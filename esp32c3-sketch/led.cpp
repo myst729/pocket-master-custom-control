@@ -107,7 +107,7 @@ namespace Leds
 
     void setMode(uint8_t index, Mode mode)
     {
-      // hold 期间外部（电量/充电/BLE 回调）的设置一律忽略，避免和进度条打架
+      // hold 期间外部（电量/充电/蓝牙回调）的设置一律忽略，避免和进度条打架
       if (index >= sCount || sHoldActive)
       {
         return;

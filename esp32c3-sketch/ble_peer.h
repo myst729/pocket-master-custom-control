@@ -1,4 +1,4 @@
-// BLE 对端（Pocket Master）地址学习与持久化 + FUNCTION_PIN 按键检测
+// 蓝牙对端（Pocket Master）地址学习与持久化 + FUNCTION_PIN 按键检测
 //
 // 背景：这两项功能原先是通过直接修改第三方库 BLE-MIDI
 //       （src/hardware/BLEMIDI_Client_ESP32.h）实现的，库升级后改动被覆盖。

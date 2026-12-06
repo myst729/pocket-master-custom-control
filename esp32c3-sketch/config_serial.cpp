@@ -170,7 +170,7 @@ namespace ConfigSerial
         return;
       }
 
-      // 运行时切换 BLE 扫描过程详细日志，无需重刷固件。
+      // 运行时切换蓝牙扫描过程详细日志，无需重刷固件。
       // 只影响高频扫描日志；配对/失败等关键事件始终输出。
       if (strcmp(cmd, "verbose") == 0)
       {
@@ -255,7 +255,7 @@ namespace ConfigSerial
         return;
       }
 
-      // 忘记对端：只清除已学习的 BLE 地址（NVS 命名空间 blecfg / 键 addr），
+      // 忘记对端：只清除已学习的蓝牙地址（NVS 命名空间 blecfg / 键 addr），
       // 按键配置不动。先回包再重启，让“按名称搜索”生效。
       if (strcmp(cmd, "forget") == 0)
       {
@@ -329,13 +329,13 @@ namespace ConfigSerial
             "  {\"cmd\":\"reload\"}  把 NVS 表载入运行时，立即生效、串口不断连\n"
             "\n"
             "【运行时开关】不写 NVS(live 除外)，重启复位\n"
-            "  {\"cmd\":\"verbose\",\"on\":true}   BLE 扫描详细日志；on 必填\n"
+            "  {\"cmd\":\"verbose\",\"on\":true}   蓝牙扫描详细日志；on 必填\n"
             "  {\"cmd\":\"emulate\",\"on\":true}   按键模拟；on 省略则取反\n"
             "  {\"cmd\":\"live\",\"on\":true}      演出模式(禁睡眠+蓝灯呼吸)，写 NVS；on 省略则取反\n"
             "\n"
-            "【维护】会重启，重启后 BLE 需重新配对\n"
+            "【维护】会重启，重启后蓝牙需重新配对\n"
             "  {\"cmd\":\"sleep\"}    立即浅睡眠，按实体键唤醒后重启\n"
-            "  {\"cmd\":\"forget\"}   清除已学习 BLE 地址并重启，按键表不变\n"
+            "  {\"cmd\":\"forget\"}   清除已学习蓝牙地址并重启，按键表不变\n"
             "  {\"cmd\":\"factory\"}  清地址+恢复默认按键表+关演出模式，重启\n"
             "  {\"cmd\":\"reboot\"}   纯重启，不清任何 NVS 数据";
 

@@ -1,7 +1,7 @@
 {
   "name": "pocket-master-custom-control",
   "version": "0.1.0",
-  "description": "ESP32C3 BLE MIDI Control for Sonicake Pocket Master",
+  "description": "ESP32C3 Bluetooth MIDI Control for Sonicake Pocket Master",
   "author": "Leo Deng",
   "main": "src/electron.js",
   "license": "MIT",

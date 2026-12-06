@@ -95,7 +95,7 @@ namespace Power
 
     esp_light_sleep_start(); // 阻塞，直到有按键被按下
 
-    esp_restart(); // 唤醒后重启，由 setup() 重新初始化并重连 BLE
+    esp_restart(); // 唤醒后重启，由 setup() 重新初始化并重连蓝牙
   }
 
 } // namespace Power

@@ -241,7 +241,21 @@ if (api) {
   api.onLine((line) => {
     const isProtocol = line.startsWith("{") && line.includes('"ok"');
     if (isProtocol) {
-      log("[串口] 接收 " + line, "rx");
+      // help 回包的 text 是给人读的多行文本：串口行里换行是 JSON 转义的 \n（字面两字符），
+      // 直接回显整行会挤成一条。解析后取 text 单独打印，JSON.parse 会把它还原成真换行，
+      // 日志面板的 pre + white-space:pre-wrap 就能分行显示。其余协议行仍原样回显。
+      let obj = null;
+      try {
+        obj = JSON.parse(line);
+      } catch (_) {
+        /* 解析失败则按原样回显 */
+      }
+      if (obj && obj.cmd === "help" && typeof obj.text === "string") {
+        log("[串口] 接收 help", "rx");
+        log(obj.text, "rx");
+      } else {
+        log("[串口] 接收 " + line, "rx");
+      }
       return;
     }
     // 纯文本固件日志：按来源/关键字着色；收发行由上面的回调单独着色
@@ -851,7 +865,7 @@ async function doReset() {
   });
 }
 
-// 清除配对信息：发 forget，只清固件 NVS 里的已学习 BLE 地址，不碰按键配置。
+// 清除配对信息：发 forget，只清固件 NVS 里的已学习蓝牙配对地址，不碰按键配置。
 // 固件回包后会立即重启，因此主动断开端口，让查找循环接管并重连。
 // 如需连按键配置一起恢复默认，固件侧另有 factory 命令（当前 UI 未暴露）。
 async function doClearDeviceInfo() {

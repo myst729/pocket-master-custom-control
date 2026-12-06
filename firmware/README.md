@@ -45,7 +45,7 @@ Windows 常见坑：如果提示找不到 `esptool` 命令，把 Python 安装�
 2. **先在上位机点顶栏“断开设备”释放串口**——页面打开会自动连接已授权端口，端口被占用会导致烧录失败；烧完再点“连接设备”恢复。Arduino 串口监视器同样要关掉。
 3. 若一直卡在 `Connecting...`，按住板上 BOOT 键，出现连接信息后松开。
 
-> 不要勾选 `Erase All Flash Before Sketch Upload`，否则会清掉 NVS 里保存的按键配置和 BLE 配对地址。
+> 不要勾选 `Erase All Flash Before Sketch Upload`，否则会清掉 NVS 里保存的按键配置和蓝牙配对地址。
 
 ## 烧录后验证
 

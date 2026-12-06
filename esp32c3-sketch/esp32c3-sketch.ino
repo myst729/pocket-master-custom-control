@@ -1,14 +1,14 @@
-// ESP32-C3 BLE MIDI 控制端（主动配对 Pocket Master BLE）
+// ESP32-C3 蓝牙 MIDI 控制端（主动配对 Pocket Master BLE）
 //
-// 本文件只保留：灵活配置（引脚 / 常量 / 默认按键表）+ 主体结构（setup / loop + BLE 胶水逻辑）。
+// 本文件只保留：灵活配置（引脚 / 常量 / 默认按键表）+ 主体结构（setup / loop + 蓝牙胶水逻辑）。
 // 具体功能实现拆分在同目录各模块中：
 //   led.h/.cpp            LED 控制（LEDC PWM：灭 / 慢闪 / 快闪 / 呼吸 / 长按渐亮）
 //   keys.h/.cpp           自定义按键（映射 + NVS + 扫描 / 去抖 / 长按连发）
 //   power.h/.cpp          电源管理（电量 / 充电检测 / 空闲浅睡眠）
 //   live_mode.h/.cpp      演出模式（NVS 持久化，禁止空闲睡眠）
 //   config_serial.h/.cpp  串口通信（行式 JSON 配置协议）
-//   ble_peer.h/.cpp       BLE 对端地址学习 / 持久化 + FUNCTION_PIN 短按/长按检测
-//   ble_app.h/.cpp        BLE 配对状态 / 地址学习 / 回配超时 / 睡眠进入 / 指示灯决策
+//   ble_peer.h/.cpp       蓝牙对端地址学习 / 持久化 + FUNCTION_PIN 短按/长按检测
+//   ble_app.h/.cpp        蓝牙配对状态 / 地址学习 / 回配超时 / 睡眠进入 / 指示灯决策
 //
 // 按键功能可配置：8 个按键各自保存 {CC 号, 值, 通道} 到 NVS，
 // 开机 setup() 读一次，loop() 查表调用 sendControlChange()。
@@ -25,10 +25,10 @@
 //     {"cmd":"set","key":1,"cc":24,"value":0,"channel":1}  改单键（key=1..8, cc=0..127 或 255=禁用, value=0..127 或 254=循环 / 255=切换, channel=1..16）
 //     {"cmd":"reset"}                                      恢复默认（写 NVS）
 //     {"cmd":"reload"}                                     重新载入 NVS 按键表，立即生效（不重启、不断连）
-//     {"cmd":"forget"}                                     忘记已学习 BLE 地址并重启（按键配置不变）
+//     {"cmd":"forget"}                                     忘记已学习蓝牙地址并重启（按键配置不变）
 //     {"cmd":"factory"}                                    恢复出厂：清除学习地址 + 恢复默认按键表 + 关闭演出模式，重启生效
 //     {"cmd":"reboot"}                                     纯重启，保留用于需要完整重启的场景（不清 NVS）
-//     {"cmd":"verbose","on":true}                          开关 BLE 扫描详细日志（无需重启/重刷）
+//     {"cmd":"verbose","on":true}                          开关蓝牙扫描详细日志（无需重启/重刷）
 //     {"cmd":"emulate","on":true}                          开关按键模拟（未配对时打日志+推进状态，无需重启；不传 on 则取反）
 //     {"cmd":"live","on":true}                             开关演出模式（禁止空闲睡眠，蓝灯呼吸；写 NVS；不传 on 则取反）
 //     {"cmd":"power"}                                      调试：读取电池电压（mV）与电量百分比
@@ -55,18 +55,18 @@
 #include <driver/gpio.h>
 
 #include "ble_midi_client.h" // BLE-MIDI 客户端本地副本，适配 NimBLE 2.x；扫描/配对逻辑与详细日志开关
-#include "ble_app.h"         // BLE 配对状态、地址学习、回配超时、FUNCTION 键、演出模式指示灯、睡眠进入
+#include "ble_app.h"         // 蓝牙配对状态、地址学习、回配超时、FUNCTION 键、演出模式指示灯、睡眠进入
 #include "led.h"             // 三颗 LED 的 LEDC PWM 控制（灭/闪/快闪/呼吸/长按渐亮，高电平点亮）
 #include "keys.h"            // 按键映射（CC/值/通道）、去抖与长按连发
 #include "live_mode.h"       // 演出模式（NVS 持久化，禁止空闲睡眠）
 #include "power.h"           // 电池电压换算、充电检测与空闲浅睡眠
 #include "config_serial.h"   // USB 串口 JSON 配置协议：ping/get/set/reset/reload/forget/factory/reboot/verbose/emulate/live/power/sleep/help
-#include "ble_peer.h"        // 已学习 BLE 对端地址的 NVS 持久化，以及 FUNCTION_PIN 短按/长按检测
+#include "ble_peer.h"        // 已学习蓝牙对端地址的 NVS 持久化，以及 FUNCTION_PIN 短按/长按检测
 
 // ============================ 灵活配置 ============================
 
 #define CONFIG_PRODUCT "pocket-master-custom-control"
-#define CONFIG_VERSION "v0.2.3"
+#define CONFIG_VERSION "v0.2.4"
 #define CONFIG_AUTHOR "Leo DENG"
 #define POCKET_MASTER_BLE "Pocket Master BLE" // Sonicake Pocket Master 广播名称，请不要更改！
 #define PEER_FALLBACK_MS 30000                // 按地址回配 30 秒超时，退回按名称搜索
@@ -167,7 +167,7 @@ void setup()
   Serial.begin(115200);
 
   // 固件 banner 最先打印：打开串口会使 ESP32 复位，这些启动日志先于上位机的 ping 校验到达。
-  // 放在按键初始化之前，让固件日志本身就是“固件信息 → 按键配置 → BLE”的顺序。
+  // 放在按键初始化之前，让固件日志本身就是“固件信息 → 按键配置 → 蓝牙”的顺序。
   ConfigSerial::begin(CONFIG_PRODUCT, CONFIG_VERSION, CONFIG_AUTHOR);
 
   LiveMode::begin(); // 演出模式状态从 NVS 读出，蓝灯指示灯初始化前就要用到
