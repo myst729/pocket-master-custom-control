@@ -25,7 +25,7 @@ namespace ConfigSerial
 
     String sRxLine;
 
-    // 最近一次收到串口数据的时间，用于"上位机正在配置时不睡眠"的判断。
+    // 最近一次收到串口数据的时间，用于"上位机正在配置时不休眠"的判断。
     // sHasRx 区分"从未收到数据"与"刚开机"，前者返回一个极大年龄。
     uint32_t sLastRxMs = 0;
     bool sHasRx = false;
@@ -208,7 +208,7 @@ namespace ConfigSerial
         return;
       }
 
-      // 演出模式（运行时开关，写 NVS 掉电保持）：禁止空闲睡眠，蓝灯呼吸提示。
+      // 演出模式（运行时开关，写 NVS 掉电保持）：禁止空闲休眠，蓝灯呼吸提示。
       // 不传 on 则取反切换，传 on 则显式设置。
       if (strcmp(cmd, "live") == 0)
       {
@@ -241,7 +241,7 @@ namespace ConfigSerial
         return;
       }
 
-      // 调试用：立即进入浅睡眠，绕过空闲/充电判断。先回包并冲刷串口，
+      // 调试用：立即进入休眠，绕过空闲/充电判断。先回包并冲刷串口，
       // 否则上位机收不到应答；唤醒靠按键，醒来后 ESP32 重启（不返回）。
       if (strcmp(cmd, "sleep") == 0)
       {
@@ -331,10 +331,10 @@ namespace ConfigSerial
             "【运行时开关】不写 NVS(live 除外)，重启复位\n"
             "  {\"cmd\":\"verbose\",\"on\":true}   蓝牙扫描详细日志；on 必填\n"
             "  {\"cmd\":\"emulate\",\"on\":true}   按键模拟；on 省略则取反\n"
-            "  {\"cmd\":\"live\",\"on\":true}      演出模式(禁睡眠+蓝灯呼吸)，写 NVS；on 省略则取反\n"
+            "  {\"cmd\":\"live\",\"on\":true}      演出模式(禁用休眠+关闭蓝灯呼吸)，写 NVS；on 省略则取反\n"
             "\n"
             "【维护】会重启，重启后蓝牙需重新配对\n"
-            "  {\"cmd\":\"sleep\"}    立即浅睡眠，按实体键唤醒后重启\n"
+            "  {\"cmd\":\"sleep\"}    立即休眠，按实体键唤醒后重启\n"
             "  {\"cmd\":\"forget\"}   清除已学习蓝牙地址并重启，按键表不变\n"
             "  {\"cmd\":\"factory\"}  清地址+恢复默认按键表+关演出模式，重启\n"
             "  {\"cmd\":\"reboot\"}   纯重启，不清任何 NVS 数据";
@@ -398,7 +398,7 @@ namespace ConfigSerial
   }
 
   // 距最近一次收到串口数据的毫秒数；从未收到过返回 0xFFFFFFFF。
-  // 上位机靠它判断"设备正在被配置"不进入空闲睡眠。
+  // 上位机靠它判断"设备正在被配置"不进入空闲休眠。
   uint32_t lastRxAgeMs()
   {
     return sHasRx ? (millis() - sLastRxMs) : 0xFFFFFFFFu;

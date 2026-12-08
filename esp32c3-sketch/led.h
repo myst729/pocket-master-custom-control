@@ -30,7 +30,7 @@ namespace Leds
   void setHoldProgress(uint8_t index, uint8_t progress);
   void endHold();
 
-  // 立即熄灭全部 LED 并停掉刷新定时器（进入浅睡眠前调用，避免 PWM 持续输出耗电）
+  // 立即熄灭全部 LED 并停掉刷新定时器（进入休眠前调用，避免 PWM 持续输出耗电）
   void allOff();
 
 } // namespace Leds

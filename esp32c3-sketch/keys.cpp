@@ -185,7 +185,7 @@ namespace Keys
 
       sScan[i].repeatAt = now + sRepeatIntervalMs;
       trigger(i, false);
-      triggered = true; // 长按连发也是有效按键活动，需刷新空闲睡眠计时
+      triggered = true; // 长按连发也是有效按键活动，需刷新空闲休眠计时
     }
     return triggered;
   }

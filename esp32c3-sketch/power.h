@@ -1,4 +1,4 @@
-// 电源管理：电池电压 / 电量换算、充电状态、空闲浅睡眠
+// 电源管理：电池电压 / 电量换算、充电状态、空闲休眠
 #pragma once
 
 #include <Arduino.h>
@@ -19,10 +19,10 @@ namespace Power
 
   // 是否正在充电（STAT 引脚为低电平）。
   // 注意：MCP73831 在“充满”和“未接电源”时 STAT 都是高阻态，此处无法区分，
-  // 二者都会返回 false；完整处理见 loop() 中结合串口活动的睡眠判断。
+  // 二者都会返回 false；完整处理见 loop() 中结合串口活动的休眠判断。
   bool isCharging();
 
-  // 进入浅睡眠，直到 wakePins 中任一引脚被拉低；唤醒后自动重启（不返回）
+  // 进入休眠，直到 wakePins 中任一引脚被拉低；唤醒后自动重启（不返回）
   void sleepUntilKeyPress(const uint8_t *wakePins, uint8_t wakeCount);
 
 } // namespace Power

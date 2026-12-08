@@ -19,7 +19,7 @@ namespace ConfigSerial
   void poll();
 
   // 距最近一次收到串口数据的毫秒数；从未收到过返回 0xFFFFFFFF。
-  // 供电判断用：上位机心跳/配置期间串口持续有数据，据此避免进入空闲睡眠。
+  // 供电判断用：上位机心跳/配置期间串口持续有数据，据此避免进入空闲休眠。
   uint32_t lastRxAgeMs();
 
 } // namespace ConfigSerial

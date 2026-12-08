@@ -168,9 +168,9 @@
 | `factory` | 无                              | 恢复出厂：清除学习地址 + 恢复默认按键表 + 关闭演出模式，重启后生效 | **仅 DevTools**（[5.7](#57-factory)）           |
 | `reboot`  | 无                              | 纯重启，保留用于需要完整重启的场景（不清 NVS）                     | **仅 DevTools**（[5.8](#58-reboot)）            |
 | `emulate` | `on` (bool)，可省略             | 运行时开关按键模拟：未配对时打日志并推进状态；不传 `on` 则取反     | **仅 DevTools**（[5.10](#510-emulate按键模拟)） |
-| `live`    | `on` (bool)，可省略             | 开关演出模式：禁止空闲睡眠、蓝灯呼吸；写 NVS；不传 `on` 则取反     | **仅 DevTools**（[5.11](#511-live演出模式)）    |
+| `live`    | `on` (bool)，可省略             | 开关演出模式：禁止空闲休眠、蓝灯呼吸；写 NVS；不传 `on` 则取反     | **仅 DevTools**（[5.11](#511-live演出模式)）    |
 | `power`   | 无                              | 调试：读取电池电压（mV）与电量百分比，不写 NVS                     | **仅 DevTools**（[5.12](#512-power电池状态)）   |
-| `sleep`   | 无                              | 调试：强制立即进入浅睡眠，按键唤醒后重启；绕过空闲/充电判断        | **仅 DevTools**（[5.13](#513-sleep强制休眠)）   |
+| `sleep`   | 无                              | 调试：强制立即进入休眠，按键唤醒后重启；绕过空闲/充电判断          | **仅 DevTools**（[5.13](#513-sleep强制休眠)）   |
 | `help`    | 无                              | 列出全部命令的用法与用途，固件返回多行文本；不改变任何状态         | **仅 DevTools**（[5.14](#514-help命令帮助)）    |
 
 下行（设备 → 上位机），每条响应都是一个 JSON 对象，含 `ok` 字段：
@@ -202,7 +202,7 @@ await window.__pocketDebug.send("factory");
 await window.__pocketDebug.send("reboot");
 await window.__pocketDebug.send("verbose", { on: true });
 await window.__pocketDebug.send("emulate"); // 切换按键模拟
-await window.__pocketDebug.send("live"); // 切换演出模式（禁止空闲睡眠）
+await window.__pocketDebug.send("live"); // 切换演出模式（禁止空闲休眠）
 await window.__pocketDebug.send("power"); // 读取电池电压与电量
 await window.__pocketDebug.send("sleep"); // 强制立即休眠，按实体键唤醒
 await window.__pocketDebug.send("help"); // 列出全部命令的用法与用途
@@ -247,7 +247,7 @@ await window.__pocketDebug.send({
   "ok": true,
   "cmd": "ping",
   "product": "pocket-master-custom-control",
-  "version": "v0.2.4",
+  "version": "v0.2.5",
   "verbose": false,
   "emulate": false,
   "live": false
@@ -424,7 +424,7 @@ await window.__pocketDebug.send("emulate", { on: true }); // 显式打开
 
 ### 5.11 live（演出模式）
 
-**舞台演出时禁止设备进入空闲睡眠**，避免演出中途休眠、按键唤醒后还要重新蓝牙配对造成中断。UI 未暴露入口，通过 DevTools 发送（详见 [4.2 节](#42-devtools-调试入口)）：
+**舞台演出时禁止设备进入空闲休眠**，避免演出中途设备休眠、按键唤醒后还要重新蓝牙配对，造成演出中断。UI 未暴露入口，通过 DevTools 发送（详见 [4.2 节](#42-devtools-调试入口)）：
 
 ```js
 await window.__pocketDebug.send("live"); // 取反切换
@@ -437,8 +437,8 @@ await window.__pocketDebug.send("live", { on: true }); // 显式打开
 { "ok": true, "cmd": "live", "on": true }
 ```
 
-- `on: true`：持续刷新空闲计时，30 分钟无操作也不会睡；已配对时**蓝灯呼吸**提示当前处于演出模式。
-- `on: false`（默认）：恢复正常的空闲睡眠逻辑（电池供电 + 无充电 + 无串口活动，30 分钟后睡）。
+- `on: true`：持续刷新空闲计时，30 分钟无操作也不会休眠；已配对时**蓝灯呼吸**提示当前处于演出模式。
+- `on: false`（默认）：恢复正常的空闲休眠逻辑（电池供电 + 无充电 + 无串口活动，30 分钟后休眠）。
 - 状态**写 NVS，掉电保持**；`ping` 应答里的 `live` 字段反映当前状态。
 - `sleep` 调试命令仍可强制休眠，与演出模式不冲突。
 - 实体入口：FUNCTION 键（GPIO5，藏在外壳小孔里）**短按**即可切换演出模式，无需上位机；短按会打一行 `[按键] FUNCTION 短按：演出模式已开启/关闭`。长按则是清除配对地址，详见[固件 README 的「配对与运行状态」](esp32c3-sketch/README.md#6-配对与运行状态)。
@@ -473,17 +473,17 @@ await window.__pocketDebug.send("power");
 await window.__pocketDebug.send("sleep");
 ```
 
-响应（**先回包再睡**）：
+响应（**先回包再休眠**）：
 
 ```json
 { "ok": true, "cmd": "sleep" }
 ```
 
-- 收到后设备立即走与空闲超时相同的浅睡眠路径：熄灯 → 关闭蓝牙射频 → `esp_light_sleep_start()`。
-- **绕过** `isCharging()` 与 `lastRxAgeMs()` 两道空闲判断，插着 USB 或上位机正在配置时也会睡。
+- 收到后设备立即走与空闲超时相同的休眠路径：熄灯 → 关闭蓝牙射频 → `esp_light_sleep_start()`。
+- **绕过** `isCharging()` 与 `lastRxAgeMs()` 两道空闲判断，插着 USB 或上位机正在配置时也会休眠。
 - 唤醒源只有 8 个实体按键（低电平触发），**串口不能唤醒**；醒来后执行 `esp_restart()`，重新初始化并重新蓝牙配对。
 - 串口不会触发断连事件；设备重启后上位机重新连接时会自动读取配置，无需手动点「读取配置」。
-- **上位机侧的配合**：收到 `sleep` 的 `ok` 回包后，上位机会关闭端口并进入暂停态（状态栏显示「连接已断开」，顶栏按钮显示「连接设备」）。暂停期间**不打开任何端口**，只定时枚举端口列表，因此不会因扫描时 DTR/RTS 抖动而把刚睡下的设备唤醒；设备仍插在 USB 上时端口 id 不变，不会触发重连。
+- **上位机侧的配合**：收到 `sleep` 的 `ok` 回包后，上位机会关闭端口并进入暂停态（状态栏显示「连接已断开」，顶栏按钮显示「连接设备」）。暂停期间**不打开任何端口**，只定时枚举端口列表，因此不会因扫描时 DTR/RTS 抖动而把刚休眠的设备唤醒；设备仍插在 USB 上时端口 id 不变，不会触发重连。
   - **重新插拔 USB** 会产生新的端口对象（新 id），上位机检测到后自动恢复扫描并连接——打开端口时的 DTR/RTS 抖动会复位唤醒设备。设备在别处休眠后再拿来插 USB，走的是同一条路径。
   - **按实体键唤醒但未拔插 USB**：端口 id 不变，上位机无法感知，需手动点一次顶栏「连接设备」（提示为「休眠中的设备会被唤醒」）。
   - 空闲自动休眠（30 分钟）在正常连接场景下不会发生：上位机心跳每 2 秒 ping 一次，会持续刷新设备的串口活动计时。

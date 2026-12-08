@@ -212,7 +212,7 @@ namespace Leds
 
   void allOff()
   {
-    sRefreshTicker.detach(); // 浅睡前停掉定时器，避免唤醒后补触发
+    sRefreshTicker.detach(); // 休眠前停掉定时器，避免唤醒后补触发
 
     portENTER_CRITICAL(&sLedMux);
     sHoldActive = false;

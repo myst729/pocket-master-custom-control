@@ -46,7 +46,7 @@ namespace Keys
   // 返回 true 表示已实际发送；返回 false（例如蓝牙未配对或 emulate 关闭）时“切换”/“循环”型按键不会推进状态
   void setHandler(bool (*onControlChange)(uint8_t key, uint8_t cc, uint8_t value, uint8_t channel));
 
-  // 每轮 loop() 调用一次；返回 true 表示本次有按键触发（按下沿或长按连发），供空闲睡眠计时
+  // 每轮 loop() 调用一次；返回 true 表示本次有按键触发（按下沿或长按连发），供空闲休眠计时
   bool poll();
 
   // 当前生效的映射

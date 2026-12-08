@@ -4,11 +4,11 @@
 // 具体功能实现拆分在同目录各模块中：
 //   led.h/.cpp            LED 控制（LEDC PWM：灭 / 慢闪 / 快闪 / 呼吸 / 长按渐亮）
 //   keys.h/.cpp           自定义按键（映射 + NVS + 扫描 / 去抖 / 长按连发）
-//   power.h/.cpp          电源管理（电量 / 充电检测 / 空闲浅睡眠）
-//   live_mode.h/.cpp      演出模式（NVS 持久化，禁止空闲睡眠）
+//   power.h/.cpp          电源管理（电量 / 充电检测 / 空闲休眠）
+//   live_mode.h/.cpp      演出模式（NVS 持久化，禁止空闲休眠）
 //   config_serial.h/.cpp  串口通信（行式 JSON 配置协议）
 //   ble_peer.h/.cpp       蓝牙对端地址学习 / 持久化 + FUNCTION_PIN 短按/长按检测
-//   ble_app.h/.cpp        蓝牙配对状态 / 地址学习 / 回配超时 / 睡眠进入 / 指示灯决策
+//   ble_app.h/.cpp        蓝牙配对状态 / 地址学习 / 回配超时 / 休眠进入 / 指示灯决策
 //
 // 按键功能可配置：8 个按键各自保存 {CC 号, 值, 通道} 到 NVS，
 // 开机 setup() 读一次，loop() 查表调用 sendControlChange()。
@@ -30,11 +30,11 @@
 //     {"cmd":"reboot"}                                     纯重启，保留用于需要完整重启的场景（不清 NVS）
 //     {"cmd":"verbose","on":true}                          开关蓝牙扫描详细日志（无需重启/重刷）
 //     {"cmd":"emulate","on":true}                          开关按键模拟（未配对时打日志+推进状态，无需重启；不传 on 则取反）
-//     {"cmd":"live","on":true}                             开关演出模式（禁止空闲睡眠，蓝灯呼吸；写 NVS；不传 on 则取反）
+//     {"cmd":"live","on":true}                             开关演出模式（禁止空闲休眠，蓝灯呼吸；写 NVS；不传 on 则取反）
 //     {"cmd":"power"}                                      调试：读取电池电压（mV）与电量百分比
-//     {"cmd":"sleep"}                                      调试：立即进入浅睡眠，按键唤醒后重启
+//     {"cmd":"sleep"}                                      调试：立即进入休眠，按键唤醒后重启
 //   设备 -> 上位机
-//     {"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.4","verbose":false,"emulate":false,"live":false}
+//     {"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.5","verbose":false,"emulate":false,"live":false}
 //     {"ok":true,"cmd":"get","keys":[{"key":1,"cc":24,"value":0,"channel":1}, ...]}
 //     {"ok":false,"cmd":"set","error":"out of range"}
 //     {"ok":true,"cmd":"reload"}                           已重新载入按键配置
@@ -45,7 +45,7 @@
 //     {"ok":true,"cmd":"emulate","on":true}
 //     {"ok":true,"cmd":"live","on":true}
 //     {"ok":true,"cmd":"power","milliVolts":4000,"percent":80}
-//     {"ok":true,"cmd":"sleep"}                            回包后设备立即进入浅睡眠
+//     {"ok":true,"cmd":"sleep"}                            回包后设备立即进入休眠
 //   提示：BLE-MIDI 库自己的调试日志也会打在同一个串口上，那是纯文本行；
 //         上位机只需解析以 '{' 开头并且含 "ok" 字段的行。
 //         上位机必须校验 ping 响应里的 product == "pocket-master-custom-control"，
@@ -55,18 +55,18 @@
 #include <driver/gpio.h>
 
 #include "ble_midi_client.h" // BLE-MIDI 客户端本地副本，适配 NimBLE 2.x；扫描/配对逻辑与详细日志开关
-#include "ble_app.h"         // 蓝牙配对状态、地址学习、回配超时、FUNCTION 键、演出模式指示灯、睡眠进入
+#include "ble_app.h"         // 蓝牙配对状态、地址学习、回配超时、FUNCTION 键、演出模式指示灯、休眠进入
 #include "led.h"             // 三颗 LED 的 LEDC PWM 控制（灭/闪/快闪/呼吸/长按渐亮，高电平点亮）
 #include "keys.h"            // 按键映射（CC/值/通道）、去抖与长按连发
-#include "live_mode.h"       // 演出模式（NVS 持久化，禁止空闲睡眠）
-#include "power.h"           // 电池电压换算、充电检测与空闲浅睡眠
+#include "live_mode.h"       // 演出模式（NVS 持久化，禁止空闲休眠）
+#include "power.h"           // 电池电压换算、充电检测与空闲休眠
 #include "config_serial.h"   // USB 串口 JSON 配置协议：ping/get/set/reset/reload/forget/factory/reboot/verbose/emulate/live/power/sleep/help
 #include "ble_peer.h"        // 已学习蓝牙对端地址的 NVS 持久化，以及 FUNCTION_PIN 短按/长按检测
 
 // ============================ 灵活配置 ============================
 
 #define CONFIG_PRODUCT "pocket-master-custom-control"
-#define CONFIG_VERSION "v0.2.4"
+#define CONFIG_VERSION "v0.2.5"
 #define CONFIG_AUTHOR "Leo DENG"
 #define POCKET_MASTER_BLE "Pocket Master BLE" // Sonicake Pocket Master 广播名称，请不要更改！
 #define PEER_FALLBACK_MS 30000                // 按地址回配 30 秒超时，退回按名称搜索
@@ -92,8 +92,8 @@
 #define BATTERY_ADC_RESISTOR_V 820 // 分压上臂电阻（靠 Vbat），单位 KΩ
 #define BATTERY_ADC_RESISTOR_G 820 // 分压下臂电阻（靠 GND），单位 KΩ
 #define BATTERY_REPORT_MS 30000    // 电量测量间隔，30 秒一次
-#define SERIAL_ACTIVE_MS 10000     // 最近 10 秒串口有数据即视为“上位机正在配置”，不睡眠（上位机心跳 2 秒一次）
-#define IDLE_SLEEP_MS 1800000      // 30 分钟无操作后进入浅睡眠（仅限电池供电）
+#define SERIAL_ACTIVE_MS 10000     // 最近 10 秒串口有数据即视为“上位机正在配置”，不休眠（上位机心跳 2 秒一次）
+#define IDLE_SLEEP_MS 1800000      // 30 分钟无操作后进入休眠（仅限电池供电）
 
 #define LED_COUNT 3
 #define BATTERY_LED_PIN GPIO_NUM_0     // 低电量检测（长按渐亮第 1 级：红）
@@ -133,7 +133,7 @@ const uint8_t REPEAT_CCS[] = {22, 23, 24, 25};
 // ============================ 运行状态 ============================
 
 uint32_t batteryReportTime = 0;
-unsigned long lastKeyActivityMs = 0; // 最近一次按键/充电/串口活动时间，用于空闲进入浅睡眠
+unsigned long lastKeyActivityMs = 0; // 最近一次按键/充电/串口活动时间，用于空闲进入休眠
 
 // MIDI 发送回调：交给 BleApp 在“已配对”时调用
 bool sendMidiCc(uint8_t cc, uint8_t value, uint8_t channel)
@@ -220,16 +220,16 @@ void loop()
   updatePowerStatus();
   BleApp::poll();
 
-  // 只在电池供电（非充电、且无上位机串口活动）时计空闲睡眠。
-  //   - 演出模式（live）：舞台演出全程禁止空闲睡眠，避免中途休眠+重新配对；
+  // 只在电池供电（非充电、且无上位机串口活动）时计空闲休眠。
+  //   - 演出模式（live）：舞台演出全程禁止空闲休眠，避免中途休眠+重新配对；
   //     sleep 调试命令仍可强制休眠，两者不冲突。
-  //   - 充电中：MCP73831 STAT 为低，isCharging() 为真 → 不睡。
-  //   - 上位机配置：心跳 2s 一次 ping，串口持续有数据 → 不睡。
-  //   - 充满电：STAT 高阻被判为非充电；若此时也没连上位机，空闲到了就睡，
+  //   - 充电中：MCP73831 STAT 为低，isCharging() 为真 → 不休眠。
+  //   - 上位机配置：心跳 2s 一次 ping，串口持续有数据 → 不休眠。
+  //   - 充满电：STAT 高阻被判为非充电；若此时也没连上位机，空闲到了就休眠，
   //     纯充电不是正常使用状态，这里静默跳过、不做特殊处理。
   if (LiveMode::isLive())
   {
-    lastKeyActivityMs = millis(); // 演出模式持续刷新空闲计时，永不触发睡眠
+    lastKeyActivityMs = millis(); // 演出模式持续刷新空闲计时，永不触发休眠
   }
   else if (Power::isCharging() || ConfigSerial::lastRxAgeMs() < SERIAL_ACTIVE_MS)
   {

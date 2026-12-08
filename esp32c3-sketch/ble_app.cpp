@@ -255,11 +255,11 @@ namespace BleApp
 
   void enterIdleSleep(const char *reason)
   {
-    Serial.printf("[电源] %s，进入浅睡眠，按任意键唤醒\n", reason);
+    Serial.printf("[电源] %s，进入休眠，按任意键唤醒\n", reason);
     Serial.flush();
 
-    Leds::allOff();                                   // 浅睡眠期间 GPIO 电平保持，先熄灯避免耗电
-    NimBLEDevice::deinit(true);                       // 睡眠会切断射频，配对本就保不住；显式关闭更省电
+    Leds::allOff();                                   // 休眠期间 GPIO 电平保持，先熄灯避免耗电
+    NimBLEDevice::deinit(true);                       // 休眠会切断射频，配对本就保不住；显式关闭更省电
     Power::sleepUntilKeyPress(sWakePins, sWakeCount); // 阻塞直到按键，唤醒后重启（不返回）
   }
 
