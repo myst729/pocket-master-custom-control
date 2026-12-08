@@ -14,7 +14,7 @@ namespace Keys
   struct Mapping
   {
     uint8_t cc;      // 0..127；或 kDisabledCc 表示“禁用”型（按下不发送）
-    uint8_t value;   // 0..127；或 kToggleValue 表示“切换”型
+    uint8_t value;   // 0..127；或 kCycleValue 表示“循环”型，kToggleValue 表示“切换”型
     uint8_t channel; // 1..16
   };
 

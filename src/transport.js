@@ -13,7 +13,7 @@
 // 包一层 IIFE，避免与其他以 <script> 方式共存的模块发生顶层名字冲突。
 (function () {
   // 硬件标识（VID / 芯片名 / 波特率）统一由协议层提供，改硬件只改 src/protocol.js 的 DEVICE
-  const { BAUD_RATE, VENDORS } = window.MidiProtocol.DEVICE;
+  const { BAUD_RATE, VENDORS } = window.__pocketProtocol.DEVICE;
   const OPEN_TIMEOUT_MS = 3000; // 打开端口本身的超时
 
   // Electron 主进程已在 session 上用 setDevicePermissionHandler 对所有 serial 设备
@@ -204,5 +204,10 @@
     return null;
   }
 
-  window.createTransport = createTransport;
+  Object.defineProperty(window, "__pocketTransport", {
+    value: Object.freeze({ createTransport }),
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  });
 })();

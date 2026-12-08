@@ -1,5 +1,5 @@
 // 把根目录的 USAGE.md（面向使用者的说明书，唯一内容源）转成上位机内置帮助页。
-// 产物 src/help-content.js 定义 window.HELP_CONTENT（HTML 字符串），由 renderer.js
+// 产物 src/help.js 定义 window.__pocketHelp（HTML 字符串），由 renderer.js
 // 注入帮助弹窗。改说明书只需改 USAGE.md，dev / build / pub 各入口都会自动重新生成。
 //
 // 这里只实现本项目 USAGE.md 用到的 Markdown 子集（标题/段落/列表/表格/引用/
@@ -13,7 +13,7 @@ const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
 const SRC = path.join(ROOT, "USAGE.md");
-const OUT = path.join(ROOT, "src/help-content.js");
+const OUT = path.join(ROOT, "src/help.js");
 
 function escapeHtml(s) {
   return String(s)
@@ -31,19 +31,19 @@ function safeUrl(raw) {
 
 // 行内标记：先转义，再依次处理行内代码、粗体、Markdown 链接与自动链接
 function inline(s) {
-  let out = escapeHtml(s);
-  out = out.replace(/`([^`]+)`/g, (_, code) => `<code>${code}</code>`);
-  out = out.replace(/\*\*([^*]+)\*\*/g, (_, text) => `<strong>${text}</strong>`);
-  out = out.replace(
-    /\[([^\]]+)\]\(([^)]+)\)/g,
-    (_, text, url) =>
-      `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`,
-  );
-  out = out.replace(
-    /&lt;(https?:\/\/[^&]+)&gt;/g,
-    (_, url) =>
-      `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${url}</a>`,
-  );
+  let out = escapeHtml(s)
+    .replace(/`([^`]+)`/g, (_, code) => `<code>${code}</code>`)
+    .replace(/\*\*([^*]+)\*\*/g, (_, text) => `<strong>${text}</strong>`)
+    .replace(
+      /\[([^\]]+)\]\(([^)]+)\)/g,
+      (_, text, url) =>
+        `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${text}</a>`,
+    )
+    .replace(
+      /&lt;(https?:\/\/[^&]+)&gt;/g,
+      (_, url) =>
+        `<a href="${safeUrl(url)}" target="_blank" rel="noopener noreferrer">${url}</a>`,
+    );
   return out;
 }
 
@@ -103,7 +103,11 @@ function renderMarkdown(md) {
     }
 
     // 表格：当前行是 |...| 且下一行是分隔行
-    if (/^\|.*\|\s*$/.test(line.trim()) && i + 1 < lines.length && isTableDivider(lines[i + 1])) {
+    if (
+      /^\|.*\|\s*$/.test(line.trim()) &&
+      i + 1 < lines.length &&
+      isTableDivider(lines[i + 1])
+    ) {
       const head = splitCells(line);
       i += 2; // 跳过表头与分隔行
       const body = [];
@@ -113,9 +117,14 @@ function renderMarkdown(md) {
       }
       const thead = head.map((c) => `<th>${inline(c)}</th>`).join("");
       const tbody = body
-        .map((row) => `<tr>${row.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`)
+        .map(
+          (row) =>
+            `<tr>${row.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`,
+        )
         .join("");
-      out.push(`<table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`);
+      out.push(
+        `<table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table>`,
+      );
       continue;
     }
 
@@ -178,10 +187,16 @@ const banner = [
 ].join("\n");
 fs.writeFileSync(
   OUT,
-  banner + `window.HELP_CONTENT = ${JSON.stringify(html)};\n`,
+  banner +
+    `Object.defineProperty(window, "__pocketHelp", {\n` +
+    `  value: Object.freeze({ content: ${JSON.stringify(html)} }),\n` +
+    `  enumerable: false,\n` +
+    `  writable: false,\n` +
+    `  configurable: false,\n` +
+    `});\n`,
   "utf8",
 );
 
 console.log(
-  `内置帮助已生成：src/help-content.js（来自 USAGE.md，HTML ${Buffer.byteLength(html)} 字节）`,
+  `内置帮助已生成：src/help.js（来自 USAGE.md，HTML ${Buffer.byteLength(html)} 字节）`,
 );

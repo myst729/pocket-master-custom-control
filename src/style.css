@@ -923,6 +923,7 @@ button.icon-close {
     box-shadow: 0 0 0 0 var(--accent-fade);
   }
 }
+
 /* 窄屏：目录改为顶部横向滚动条，给正文留出宽度 */
 @media (max-width: 640px) {
   .help-main {

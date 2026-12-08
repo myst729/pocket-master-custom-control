@@ -165,17 +165,22 @@
     return !!res && res.ok === true && res.product === PRODUCT_ID;
   }
 
-  window.MidiProtocol = {
-    PRODUCT_ID,
-    DEVICE,
-    DISABLED_CC,
-    CYCLE_VALUE,
-    TOGGLE_VALUE,
-    CC_TABLE,
-    CC_BY_NUMBER,
-    ccControlKind,
-    createLineReader,
-    parseResponseLine,
-    isTargetDevice,
-  };
+  Object.defineProperty(window, "__pocketProtocol", {
+    value: Object.freeze({
+      PRODUCT_ID,
+      DEVICE,
+      DISABLED_CC,
+      CYCLE_VALUE,
+      TOGGLE_VALUE,
+      CC_TABLE,
+      CC_BY_NUMBER,
+      ccControlKind,
+      createLineReader,
+      parseResponseLine,
+      isTargetDevice,
+    }),
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  });
 })();

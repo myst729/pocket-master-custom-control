@@ -26,9 +26,9 @@ namespace BlePeer
   // FUNCTION 键本次 poll 的事件
   enum class FunctionEvent : uint8_t
   {
-    kNone = 0,    // 未按 / 按住中（heldMs 会给出实时时长）
-    kShortPress,  // 短按松开（时长 < holdMs）：切换演出模式
-    kLongPress,   // 按住达到 holdMs：已清地址，调用方重启
+    kNone = 0,   // 未按 / 按住中（heldMs 会给出实时时长）
+    kShortPress, // 短按松开（时长 < holdMs）：切换演出模式
+    kLongPress,  // 按住达到 holdMs：已清地址，调用方重启
   };
 
   // 读取已学习的对端地址（形如 "aa:bb:cc:dd:ee:ff"）；未学习时返回空串

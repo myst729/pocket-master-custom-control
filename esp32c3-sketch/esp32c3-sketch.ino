@@ -114,7 +114,7 @@ const uint8_t keyPins[KEY_COUNT] = {KEY1_PIN, KEY2_PIN, KEY3_PIN, KEY4_PIN, KEY5
 const uint8_t ledPins[LED_COUNT] = {BATTERY_LED_PIN, CHARGING_LED_PIN, CONNECTION_LED_PIN};
 const uint8_t holdLedIndices[LED_COUNT] = {BATTERY_LED_INDEX, CHARGING_LED_INDEX, CONNECTION_LED_INDEX}; // 长按功能键的渐亮顺序：红 -> 黄 -> 蓝
 
-// 默认按键映射（value = Keys::kToggleValue 表示“切换”型）
+// 默认按键映射
 const Keys::Mapping DEFAULT_KEYS[KEY_COUNT] = {
     {24, 0, 1},   // KEY1: Preset -
     {25, 0, 1},   // KEY2: Preset +

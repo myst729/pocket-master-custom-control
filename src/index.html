@@ -164,14 +164,14 @@
   </div>
 
   <!-- ==========================================================================
-       脚本按依赖顺序加载：protocol → client → transport → help-content → renderer
-       help-content 定义 window.HELP_CONTENT（由 USAGE.md 生成），renderer 最后消费。
+       脚本按依赖顺序加载：protocol → client → transport → help → renderer
+       help 定义 window.__pocketHelp（由 USAGE.md 生成），renderer 最后消费。
        构建时四个标签会合并为一个 app.<hash>.js
        ========================================================================== -->
   <script src="protocol.js"></script>
   <script src="client.js"></script>
   <script src="transport.js"></script>
-  <script src="help-content.js"></script>
+  <script src="help.js"></script>
   <script src="renderer.js"></script>
 </body>
 

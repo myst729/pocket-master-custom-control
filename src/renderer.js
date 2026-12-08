@@ -14,13 +14,14 @@ const {
   CC_TABLE,
   CC_BY_NUMBER,
   ccControlKind,
-} = window.MidiProtocol;
-const { VENDORS } = window.MidiProtocol.DEVICE;
+} = window.__pocketProtocol;
+const { VENDORS } = window.__pocketProtocol.DEVICE;
 
 // 传输层统一走 Web Serial：Electron 与浏览器都用 navigator.serial。
 // 不支持（非桌面 Chrome/Edge、非安全上下文）时为 null。
-const transport = window.createTransport();
-const api = transport ? window.MidiCore.createClient(transport) : null;
+const { createTransport } = window.__pocketTransport;
+const transport = createTransport();
+const api = transport ? window.__pocketClient.createClient(transport) : null;
 
 const el = {
   statusDot: document.getElementById("statusDot"),
@@ -580,9 +581,7 @@ function markConnected(res) {
 // 休眠中的设备仍插在 USB 上，端口 id 不变；拔掉再插会产生新的 SerialPort 对象 → 新 id，
 // 据此判定“重新插拔”，自动恢复扫描连接。
 function isTargetPort(p) {
-  return VENDORS.some(
-    (v) => String(p.vendorId || "").toLowerCase() === v.hex,
-  );
+  return VENDORS.some((v) => String(p.vendorId || "").toLowerCase() === v.hex);
 }
 
 async function startPortWatch() {
@@ -963,8 +962,10 @@ async function doSave() {
 
 // ---------------- 使用说明 ----------------
 
-// 内容来自 USAGE.md 生成的 window.HELP_CONTENT，只维护那一份 Markdown。
-el.helpBody.innerHTML = window.HELP_CONTENT || "<p>使用说明内容未生成，请执行 npm run build:help。</p>";
+// 内容来自 USAGE.md 生成的 window.__pocketHelp，只维护那一份 Markdown。
+el.helpBody.innerHTML =
+  window.__pocketHelp.content ||
+  "<p>使用说明内容未生成，请执行 npm run build:help。</p>";
 
 // 目录锚点：直接取已渲染内容里的 h2（USAGE.md 的九个章节），不另维护一份标题列表。
 // 给每个 h2 编号后用按钮跳转，滚动容器是 help-body，所以滚动位置按 h2 的 offsetTop 计算。
@@ -1063,14 +1064,12 @@ const GUIDE_STEPS = [
   {
     target: () => el.saveBtn,
     title: "保存改动",
-    desc: () =>
-      "调整好每个按键的功能和取值，点击这里立刻生效。",
+    desc: () => "调整好每个按键的功能和取值，点击这里立刻生效。",
   },
   {
     target: () => el.helpBtn,
     title: "阅读使用说明",
-    desc: () =>
-      "了解更详细的用法和常见问题的解决办法，请阅读「使用说明」。",
+    desc: () => "了解更详细的用法和常见问题的解决办法，请阅读「使用说明」。",
   },
 ];
 
@@ -1115,7 +1114,8 @@ function renderGuide() {
   el.guideTitle.textContent = step.title;
   el.guideDesc.textContent = step.desc();
   el.guidePrev.disabled = guideStep === 0;
-  el.guideNext.textContent = guideStep === GUIDE_STEPS.length - 1 ? "完成" : "下一步";
+  el.guideNext.textContent =
+    guideStep === GUIDE_STEPS.length - 1 ? "完成" : "下一步";
   placeGuide();
 }
 

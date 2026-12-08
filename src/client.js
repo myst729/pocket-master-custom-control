@@ -8,11 +8,11 @@
 //   requestPort?() -> Promise<{ id, label } | null>   需要用户手势选设备时使用（Web Serial）
 //   requiresUserGesture -> boolean
 //
-// 通过 window.MidiCore.createClient() 提供会话层工厂，UI 层只需依赖这一个对象。
+// 通过 window.__pocketClient.createClient() 提供会话层工厂，UI 层只需依赖这一个对象。
 // 包一层 IIFE，避免与其他以 <script> 方式共存的模块发生顶层名字冲突。
 (function () {
   // 端口评分与传输层标签共用协议层的 DEVICE.VENDORS，改硬件只改 src/protocol.js 的 DEVICE
-  const { VENDORS } = window.MidiProtocol.DEVICE;
+  const { VENDORS } = window.__pocketProtocol.DEVICE;
 
   // CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开串口时可能使 ESP32 复位，留出稳定时间
   const OPEN_SETTLE_MS = 900;
@@ -48,7 +48,7 @@
       for (const cb of listeners[name]) cb(payload);
     };
 
-    const reader = window.MidiProtocol.createLineReader();
+    const reader = window.__pocketProtocol.createLineReader();
     let pending = null; // { resolve, reject, quiet, timer }
     let queue = Promise.resolve();
     let autoConnecting = false;
@@ -71,7 +71,7 @@
 
     transport.onData((chunk) => {
       for (const line of reader.push(chunk)) {
-        const obj = window.MidiProtocol.parseResponseLine(line);
+        const obj = window.__pocketProtocol.parseResponseLine(line);
         if (obj !== null && pending) {
           const p = pending;
           pending = null;
@@ -168,7 +168,7 @@
           const res = await request({ cmd: "ping" }, HEARTBEAT_TIMEOUT_MS, {
             quiet: true,
           });
-          ok = window.MidiProtocol.isTargetDevice(res);
+          ok = window.__pocketProtocol.isTargetDevice(res);
         } catch (_) {
           ok = false;
         }
@@ -206,7 +206,7 @@
         if (budget <= 0) break;
         try {
           const res = await request({ cmd: "ping" }, budget, { quiet: true });
-          if (window.MidiProtocol.isTargetDevice(res)) return res;
+          if (window.__pocketProtocol.isTargetDevice(res)) return res;
           lastErr = probeError(
             "non-target",
             `设备标识不匹配（收到 ${JSON.stringify(res && res.product)}）`,
@@ -336,5 +336,10 @@
     };
   }
 
-  window.MidiCore = { createClient };
+  Object.defineProperty(window, "__pocketClient", {
+    value: Object.freeze({ createClient }),
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  });
 })();

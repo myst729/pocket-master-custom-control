@@ -4,13 +4,13 @@ name: Build
 
 on:
   push:
-    branches: [ "master" ]
+    branches: ["master"]
 
   workflow_dispatch:
 
 env:
   # macOS 上不自动寻找签名身份，避免没有证书时构建失败
-  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
 jobs:
   # Electron 上位机：Windows / macOS / Linux 三个平台
@@ -34,7 +34,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: "24"
           cache: npm
 
       # AppImage / Electron 在 Ubuntu runner 上需要的系统库
@@ -76,7 +76,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: "24"
           cache: npm
 
       - name: Install Dependencies
@@ -98,7 +98,7 @@ jobs:
           git commit -m "chore: 更新 Web 产物 docs/"
           git push
 
-  # 固件：固定 core 与库版本；只上传 artifact，不自动改 firmware/ 里的预编译 bin
+  # 固件：固定 core 与库版本；只上传 artifact，不自动改 hardware/ 里的预编译 bin
   firmware:
     name: Build Firmware
     runs-on: ubuntu-latest

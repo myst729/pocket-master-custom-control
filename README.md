@@ -6,7 +6,7 @@
 > 本文件面向开发者，说明串口协议与实现细节。
 
 - 上位机在线地址：[https://myst729.github.io/pocket-master-custom-control/](https://myst729.github.io/pocket-master-custom-control/)
-- 对应固件：[firmware/esp32c3-sketch.ino.merged.bin](firmware/esp32c3-sketch.ino.merged.bin)（源码见 [`esp32c3-sketch/`](esp32c3-sketch/)）
+- 固件与原理图：[`hardware/`](hardware/)（固件源码见 [`esp32c3-sketch/`](esp32c3-sketch/)）
 
 ## 目录
 
@@ -475,7 +475,17 @@ await window.__pocketDebug.send({
 ```
 
 `send()` 返回设备应答的 Promise，默认超时由会话层决定，也可传第三个参数覆盖：`send('get', undefined, 5000)`。
-为避免污染全局，只暴露 `window.__pocketDebug` 一个对象（`enumerable: false`、不可覆写、对象已冻结），只含 `send()` 一个方法；不暴露 `api` 实例。日志开关直接用右上角的“日志”按钮，不再挂其他全局属性。
+上位机一共向 `window` 挂了 5 个对象，均以 `__pocket` 开头、用 `Object.defineProperty` 创建（`enumerable: false`、`writable: false`、`configurable: false`，值已冻结），避免被意外改写：
+
+| 变量                | 作用                                   |
+| ------------------- | -------------------------------------- |
+| `__pocketProtocol`  | 协议层：命令构造、响应解析、CC 映射    |
+| `__pocketClient`    | 会话层工厂 `createClient()`            |
+| `__pocketTransport` | 传输层工厂                             |
+| `__pocketHelp`      | 内置使用说明的 HTML 字符串             |
+| `__pocketDebug`     | 本节的调试入口，只含 `send()` 一个方法 |
+
+前四个是各模块之间传递依赖用的，不暴露 `api` 实例；`__pocketDebug` 也不暴露 `api`，日志开关直接用右上角的“日志”按钮。
 
 ### 5.16 help（命令帮助）
 
@@ -521,7 +531,7 @@ console.log(res.text); // 多行文本，含每个命令的用法与用途
 
 | 提示                                       | 含义                                                          | 处理                                                                                                |
 | ------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 设备标识不匹配                             | ping 有响应，但 `product` 不是 `pocket-master-custom-control` | 确认烧录的是本仓库 `firmware/esp32c3-sketch.ino.merged.bin`                                         |
+| 设备标识不匹配                             | ping 有响应，但 `product` 不是 `pocket-master-custom-control` | 确认烧录的是本仓库 `hardware/esp32c3-sketch.ino.merged.bin`                                         |
 | 设备未回应 ping                            | 端口打开了，但收不到 JSON 响应                                | 确认选中的是 CH343P 的 COM 口、USB CDC On Boot 为 Disabled；关闭占用串口的串口监视器                |
 | 串口打开失败                               | 端口被占用或已被拔掉                                          | 关闭 Arduino 串口监视器 / 其他上位机后重试                                                          |
 | 未找到设备，请点击“选择设备”（仅浏览器版） | Web Serial 只自动连接曾授权过的端口                           | 浏览器版首次使用点右上角“选择设备”完成授权；Electron 版主进程已放行权限，启动即自动扫描，无需此按钮 |

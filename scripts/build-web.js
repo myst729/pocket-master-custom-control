@@ -18,13 +18,16 @@ const dist = process.argv.slice(2)[0] || "dist-web";
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(ROOT, dist.trim());
 
-// 按依赖顺序合并：protocol 定义 MidiProtocol，client 定义 MidiCore，
-// transport 定义 createTransport，renderer 最后消费它们。
+// 按依赖顺序合并：
+// protocol 定义 __pocketProtocol
+// client 定义 __pocketClient
+// transport 定义 __pocketTransport
+// renderer 最后消费它们
 const JS_FILES = [
   "src/protocol.js",
   "src/client.js",
   "src/transport.js",
-  "src/help-content.js",
+  "src/help.js",
   "src/renderer.js",
 ];
 
@@ -80,10 +83,7 @@ const jsBuf = Buffer.from(
 );
 
 // CSS：单独压缩
-const cssSrc = fs.readFileSync(
-  path.join(ROOT, "src/style.css"),
-  "utf8",
-);
+const cssSrc = fs.readFileSync(path.join(ROOT, "src/style.css"), "utf8");
 const cssBuf = Buffer.from(
   esbuild.transformSync(cssSrc, {
     loader: "css",
@@ -116,7 +116,7 @@ html = html
   )
   .replace('href="style.css"', `href="./${cssFile}"`)
   .replace(
-    /(\s*)<script src="protocol\.js"><\/script>\s*<script src="client\.js"><\/script>\s*<script src="transport\.js"><\/script>\s*<script src="help-content\.js"><\/script>\s*<script src="renderer\.js"><\/script>/,
+    /(\s*)<script src="protocol\.js"><\/script>\s*<script src="client\.js"><\/script>\s*<script src="transport\.js"><\/script>\s*<script src="help\.js"><\/script>\s*<script src="renderer\.js"><\/script>/,
     `$1<script src="./${appFile}"></script>`,
   );
 const htmlBefore = Buffer.byteLength(html);

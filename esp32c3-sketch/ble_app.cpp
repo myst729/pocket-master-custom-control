@@ -28,8 +28,8 @@ namespace BleApp
     // FUNCTION 长按渐亮：三颗灯的下标（红/黄/蓝）与长按阈值
     const uint8_t *sHoldLedIndices = nullptr;
     uint32_t sFunctionHoldMs = 3000;
-    bool sHoldBegun = false;      // 本次按住是否已接管 LED
-    uint8_t sLastHoldSecond = 0;  // 已打过日志的整秒数
+    bool sHoldBegun = false;     // 本次按住是否已接管 LED
+    uint8_t sLastHoldSecond = 0; // 已打过日志的整秒数
 
     uint32_t sPeerFallbackMs = 30000;
     bool sPeerArmed = false;
