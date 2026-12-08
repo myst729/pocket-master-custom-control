@@ -24,6 +24,9 @@
   --accent-fade: rgba(var(--accent-rgb), 0);
   --accent-tint: rgba(var(--accent-rgb), 0.12);
 
+  /* 引导遮罩：盖住页面其余部分，只露出高亮的目标按钮 */
+  --guide-mask: rgba(0, 0, 0, 0.55);
+
   /* 链接蓝 */
   --link-rgb: 127, 178, 255;
   --link: rgb(var(--link-rgb));
@@ -270,6 +273,9 @@ main {
 }
 
 .page-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-bottom: 2px;
 }
 
@@ -321,6 +327,98 @@ main {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--card);
+}
+
+/* 标题旁的“?”：点击重看上手引导；连接后由 JS 整体隐藏 */
+.start-tip-wrap {
+  flex: 0 0 auto;
+}
+
+button.tip-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+}
+
+button.tip-trigger:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 分步上手引导：全屏半透明遮罩 + 高亮目标按钮的发光圈 + 跟随定位的气泡。
+   位置由 JS 按目标按钮 rect 设置；z-index 高于所有弹窗，避免被盖住。 */
+.guide {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+
+.guide-hole {
+  position: fixed;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 0 0 9999px var(--guide-mask), 0 0 0 4px var(--accent-halo);
+  pointer-events: none;
+  transition: width 0.2s ease, height 0.2s ease;
+  /* transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease; */
+}
+
+.guide-card {
+  position: fixed;
+  width: min(320px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 12px 40px var(--shadow);
+}
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.guide-step {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+button.guide-skip {
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+button.guide-skip:hover {
+  color: var(--text);
+}
+
+.guide-title {
+  display: block;
+  font-size: 14px;
+}
+
+.guide-desc {
+  margin: 6px 0 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.guide-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
 }
 
 h2 {
@@ -608,6 +706,200 @@ tr.changed td:first-child {
 }
 
 /* ==========================================================================
+   使用说明弹窗 .help-box
+   内容与确认弹窗共用 .modal 遮罩，但面板更宽、可滚动；内文由 USAGE.md 生成，
+   所有样式限定在 .help-body 作用域，避免影响主界面同名元素。
+   ========================================================================== */
+.help-box {
+  max-width: min(calc(100vw - 40px), 1200px);
+  max-height: min(80vh, 800px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 12px 40px var(--shadow);
+}
+
+.help-head {
+  flex: 0 0 auto;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.help-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+/* 帮助主体：左侧竖排目录 + 右侧正文，各自独立滚动 */
+.help-main {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+}
+
+.help-toc {
+  flex: 0 0 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.help-toc .toc-btn {
+  padding: 7px 10px;
+  border-color: transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+  line-height: 1.4;
+}
+
+.help-toc .toc-btn:hover {
+  color: var(--text);
+}
+
+.help-toc .toc-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+
+/* 帮助弹窗右上角关闭按钮：圆形带边框的叉叉 */
+button.icon-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.help-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 24px 28px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.help-body h1 {
+  margin: 20px 0 12px;
+  font-size: 20px;
+}
+
+.help-body h2 {
+  margin: 26px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+}
+
+.help-body h3 {
+  margin: 20px 0 8px;
+  font-size: 15px;
+}
+
+.help-body p {
+  margin: 10px 0;
+}
+
+.help-body ul,
+.help-body ol {
+  margin: 10px 0;
+  padding-left: 24px;
+}
+
+.help-body li {
+  margin: 4px 0;
+}
+
+.help-body hr {
+  margin: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.help-body strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.help-body code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--input-bg);
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.help-body pre {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--input-bg);
+  overflow-x: auto;
+  font-family: ui-monospace, Consolas, monospace;
+  line-height: 1.5;
+}
+
+.help-body blockquote {
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  background: var(--accent-tint);
+  color: var(--muted);
+}
+
+.help-body blockquote p {
+  margin: 0;
+}
+
+.help-body table {
+  width: 100%;
+  margin: 14px 0;
+  border-collapse: collapse;
+}
+
+.help-body th,
+.help-body td {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.help-body th {
+  background: var(--btn-bg);
+  font-weight: 600;
+}
+
+.help-body a {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: var(--link-underline);
+  text-underline-offset: 3px;
+}
+
+.help-body a:hover {
+  color: var(--link-hover);
+}
+
+/* ==========================================================================
    动画（供上方 .dot.busy / .keymap-key.active / button.attention 引用）
    ========================================================================== */
 /* 状态点忙碌与当前键高亮共用：同一透明度节奏，频率由调用处各自指定 */
@@ -629,5 +921,28 @@ tr.changed td:first-child {
 
   100% {
     box-shadow: 0 0 0 0 var(--accent-fade);
+  }
+}
+/* 窄屏：目录改为顶部横向滚动条，给正文留出宽度 */
+@media (max-width: 640px) {
+  .help-main {
+    flex-direction: column;
+  }
+
+  .help-toc {
+    flex: 0 0 auto;
+    flex-direction: row;
+    padding: 10px 14px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .help-toc .toc-btn {
+    flex: 0 0 auto;
+  }
+
+  .help-body {
+    min-width: 0;
   }
 }

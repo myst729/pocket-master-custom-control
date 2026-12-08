@@ -24,6 +24,7 @@ const JS_FILES = [
   "src/protocol.js",
   "src/client.js",
   "src/transport.js",
+  "src/help-content.js",
   "src/renderer.js",
 ];
 
@@ -115,7 +116,7 @@ html = html
   )
   .replace('href="style.css"', `href="./${cssFile}"`)
   .replace(
-    /(\s*)<script src="protocol\.js"><\/script>\s*<script src="client\.js"><\/script>\s*<script src="transport\.js"><\/script>\s*<script src="renderer\.js"><\/script>/,
+    /(\s*)<script src="protocol\.js"><\/script>\s*<script src="client\.js"><\/script>\s*<script src="transport\.js"><\/script>\s*<script src="help-content\.js"><\/script>\s*<script src="renderer\.js"><\/script>/,
     `$1<script src="./${appFile}"></script>`,
   );
 const htmlBefore = Buffer.byteLength(html);

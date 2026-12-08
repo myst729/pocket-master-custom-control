@@ -1,6 +1,6 @@
 # 预编译固件
 
-`esp32c3-sketch.ino.merged.bin` 是 ESP32-C3 控制端的预编译固件（**v0.2.2**），随上位机仓库附带，便于不搭 Arduino 环境也能直接烧录。上位机通过 USB 串口配置按键时，设备必须运行这份固件。
+`esp32c3-sketch.ino.merged.bin` 是 ESP32-C3 控制端的预编译固件（**v0.2.4**），随上位机仓库附带，便于不搭 Arduino 环境也能直接烧录。上位机通过 USB 串口配置按键时，设备必须运行这份固件。
 
 - 固件源码（Arduino sketch）：本仓库的 [`esp32c3-sketch/`](../esp32c3-sketch/)
 - 源码侧文档（硬件、依赖、协议、目录结构）：见 [`esp32c3-sketch/README.md`](../esp32c3-sketch/README.md)
@@ -52,7 +52,7 @@ Windows 常见坑：如果提示找不到 `esptool` 命令，把 Python 安装�
 打开串口监视器（115200 8N1），应看到类似：
 
 ```
-[固件] pocket-master-custom-control v0.2.2 by Leo DENG
+[固件] pocket-master-custom-control v0.2.4 by Leo DENG
 [存储] 已从 NVS 读取按键配置
 [蓝牙] 按名称搜索 Pocket Master BLE
 ```

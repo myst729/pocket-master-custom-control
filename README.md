@@ -2,6 +2,9 @@
 
 供上位机（Web 版 / Electron 版共用同一套代码）通过 USB 配置 8 个按键的 `sendControlChange` 参数。
 
+> **如果你只是使用者**，想了解怎么配对、踩键、改按键、演出模式与故障排查，请看 **[USAGE.md（使用说明）](USAGE.md)**。那份文档也会自动显示在上位机右上角的「使用说明」按钮里。
+> 本文件面向开发者，说明串口协议与实现细节。
+
 - 上位机在线地址：[https://myst729.github.io/pocket-master-custom-control/](https://myst729.github.io/pocket-master-custom-control/)
 - 对应固件：[firmware/esp32c3-sketch.ino.merged.bin](firmware/esp32c3-sketch.ino.merged.bin)（源码见 [`esp32c3-sketch/`](esp32c3-sketch/)）
 
@@ -195,7 +198,7 @@
   "ok": true,
   "cmd": "ping",
   "product": "pocket-master-custom-control",
-  "version": "v0.2.2",
+  "version": "v0.2.4",
   "verbose": false,
   "emulate": false,
   "live": false

@@ -162,7 +162,7 @@ USB 串口为 115200 8N1，每行一个 JSON，以 `\n` 结束。配置通常由
 | `{"cmd":"reboot"}`                                    | 纯重启，保留用于需要完整重启的场景（不清 NVS）                                                                    |
 | `{"cmd":"help"}`                                      | 列出全部命令的用法与用途，应答 `text` 为多行文本；只读，不改状态。UI 无入口，仅 DevTools 调用                     |
 
-应答形如 `{"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.2","verbose":false,"emulate":false,"live":false}`；`verbose` / `emulate` / `live` 反映三个运行时开关的状态。`set` 越界等错误会返回 `{"ok":false,"cmd":"set","error":"out of range"}`。
+应答形如 `{"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.4","verbose":false,"emulate":false,"live":false}`；`verbose` / `emulate` / `live` 反映三个运行时开关的状态。`set` 越界等错误会返回 `{"ok":false,"cmd":"set","error":"out of range"}`。
 
 `live` 应答形如 `{"ok":true,"cmd":"live","on":true}`：打开后设备持续刷新空闲计时，30 分钟无操作也不睡，已配对时蓝灯呼吸提示；状态写 NVS、掉电保持。`sleep` 调试命令仍可强制休眠，与演出模式不冲突。实体上 FUNCTION 键短按也能切换（见第 6 节）。
 

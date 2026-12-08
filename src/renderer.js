@@ -40,6 +40,22 @@ const el = {
   logBtn: document.getElementById("logBtn"),
   clearLogBtn: document.getElementById("clearLogBtn"),
   verboseBtn: document.getElementById("verboseBtn"),
+  helpBtn: document.getElementById("helpBtn"),
+  helpModal: document.getElementById("helpModal"),
+  helpCloseBtn: document.getElementById("helpCloseBtn"),
+  helpBody: document.getElementById("helpBody"),
+  helpToc: document.getElementById("helpToc"),
+  startTip: document.getElementById("startTip"),
+  tipTrigger: document.querySelector(".tip-trigger"),
+  guide: document.getElementById("guide"),
+  guideHole: document.getElementById("guideHole"),
+  guideCard: document.getElementById("guideCard"),
+  guideStep: document.getElementById("guideStep"),
+  guideTitle: document.getElementById("guideTitle"),
+  guideDesc: document.getElementById("guideDesc"),
+  guidePrev: document.getElementById("guidePrev"),
+  guideNext: document.getElementById("guideNext"),
+  guideSkip: document.getElementById("guideSkip"),
   modal: document.getElementById("modal"),
   modalTitle: document.getElementById("modalTitle"),
   modalText: document.getElementById("modalText"),
@@ -536,6 +552,7 @@ function syncConnectionButton() {
 function setDisconnected(statusKind = "busy", statusText = "正在查找设备…") {
   connected = false;
   deviceKeys = [];
+  el.startTip.hidden = false; // 未连接时显示上手引导图标
   setStatus(statusKind, statusText);
   setConfigEnabled(false);
   setVerboseState(false); // 固件重启后会回到默认关闭，按钮状态跟着复位
@@ -548,6 +565,7 @@ function setDisconnected(statusKind = "busy", statusText = "正在查找设备�
 function markConnected(res) {
   connected = true;
   manualDisconnect = false;
+  el.startTip.hidden = true; // 连上后收起上手引导图标
   stopPortWatch(); // 连上后不再需要端口变化监听
   el.portBtn.classList.remove("attention");
   setStatus("on", "设备已连接");
@@ -943,6 +961,215 @@ async function doSave() {
   });
 }
 
+// ---------------- 使用说明 ----------------
+
+// 内容来自 USAGE.md 生成的 window.HELP_CONTENT，只维护那一份 Markdown。
+el.helpBody.innerHTML = window.HELP_CONTENT || "<p>使用说明内容未生成，请执行 npm run build:help。</p>";
+
+// 目录锚点：直接取已渲染内容里的 h2（USAGE.md 的九个章节），不另维护一份标题列表。
+// 给每个 h2 编号后用按钮跳转，滚动容器是 help-body，所以滚动位置按 h2 的 offsetTop 计算。
+let helpTocButtons = [];
+let helpHeadings = [];
+function buildHelpToc() {
+  helpHeadings = [...el.helpBody.querySelectorAll("h2")];
+  if (!helpHeadings.length) {
+    el.helpToc.hidden = true;
+    return;
+  }
+  helpTocButtons = helpHeadings.map((h, idx) => {
+    h.id = `help-sec-${idx}`;
+    const btn = document.createElement("button");
+    btn.className = "toc-btn";
+    btn.type = "button";
+    btn.textContent = h.textContent;
+    btn.addEventListener("click", () => {
+      const body = el.helpBody;
+      // 末节内容短，标题顶不到判定线；直接滚到底，交给滚动逻辑高亮它
+      if (idx === helpHeadings.length - 1) {
+        body.scrollTop = body.scrollHeight;
+      } else {
+        const top =
+          h.getBoundingClientRect().top -
+          body.getBoundingClientRect().top +
+          body.scrollTop;
+        body.scrollTop = top - 8;
+      }
+      markTocActive(idx);
+    });
+    el.helpToc.appendChild(btn);
+    return btn;
+  });
+}
+function markTocActive(idx) {
+  helpTocButtons.forEach((btn, i) => btn.classList.toggle("active", i === idx));
+}
+// 滚动时高亮当前章节：以容器顶部下方一点为判定线，取最后一个越过判定线的 h2。
+// 末尾特例：滚到容器底部时，最后一节可能太短、标题始终越不过判定线，
+// 这时直接高亮末节，否则点第 9 节会被滚动事件改回第 8 节。
+el.helpBody.addEventListener("scroll", () => {
+  if (!helpHeadings.length) return;
+  const body = el.helpBody;
+  if (body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+    markTocActive(helpHeadings.length - 1);
+    return;
+  }
+  const line = body.getBoundingClientRect().top + 24;
+  let active = 0;
+  helpHeadings.forEach((h, i) => {
+    if (h.getBoundingClientRect().top <= line) active = i;
+  });
+  markTocActive(active);
+});
+buildHelpToc();
+
+el.helpBtn.addEventListener("click", () => {
+  el.helpModal.hidden = false;
+  el.helpBody.scrollTop = 0;
+  markTocActive(0);
+});
+el.helpCloseBtn.addEventListener("click", () => {
+  el.helpModal.hidden = true;
+});
+// 点遮罩空白处关闭（内容区点击不冒泡到此处）
+el.helpModal.addEventListener("click", (e) => {
+  if (e.target === el.helpModal) el.helpModal.hidden = true;
+});
+// Esc 关闭；与确认弹窗同时出现时优先关确认框（它更靠上层、更紧急）
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!el.modal.hidden) return;
+  if (!el.helpModal.hidden) el.helpModal.hidden = true;
+});
+
+// ---------------- 分步上手引导 ----------------
+// 依次高亮：连接按钮 → 读取配置 → 保存修改 → 阅读使用说明。首次进入自动弹出，
+// 完成或跳过后写 localStorage，以后不再自动弹；标题旁的“?”可随时重看。
+
+const GUIDE_DONE_KEY = "pocket-master-guide-done";
+const GUIDE_STEPS = [
+  {
+    target: () => (api && api.requiresUserGesture ? el.portBtn : el.connBtn),
+    title: "连接设备",
+    desc: () =>
+      api && api.requiresUserGesture
+        ? "点击「选择设备」完成端口访问授权，桌面版插上 USB 会自动完成授权。"
+        : "点击「连接设备」接上脚踏控制器。首次使用请确认 USB 线已插好。",
+  },
+  {
+    target: () => el.getBtn,
+    title: "读取配置",
+    desc: () => "点击这里，表格会从设备读取当前保存的按键功能。",
+  },
+  {
+    target: () => el.saveBtn,
+    title: "保存改动",
+    desc: () =>
+      "调整好每个按键的功能和取值，点击这里立刻生效。",
+  },
+  {
+    target: () => el.helpBtn,
+    title: "阅读使用说明",
+    desc: () =>
+      "了解更详细的用法和常见问题的解决办法，请阅读「使用说明」。",
+  },
+];
+
+let guideStep = -1; // -1 表示引导未显示
+
+function guideDone() {
+  try {
+    localStorage.setItem(GUIDE_DONE_KEY, "1");
+  } catch {
+    // 隐私模式等禁写 localStorage 时忽略，下次仍会弹，不影响功能
+  }
+}
+
+// 把高亮圈和气泡摆到目标按钮附近：气泡优先放下方，空间不够放上方；水平居中并夹在视口内。
+function placeGuide() {
+  const step = GUIDE_STEPS[guideStep];
+  if (!step) return;
+  const target = step.target();
+  if (!target || target.hidden) return;
+  const r = target.getBoundingClientRect();
+  const pad = 5;
+  el.guideHole.style.top = r.top - pad + "px";
+  el.guideHole.style.left = r.left - pad + "px";
+  el.guideHole.style.width = r.width + pad * 2 + "px";
+  el.guideHole.style.height = r.height + pad * 2 + "px";
+
+  const card = el.guideCard;
+  const cw = card.offsetWidth;
+  const ch = card.offsetHeight;
+  let left = r.left + r.width / 2 - cw / 2;
+  left = Math.max(8, Math.min(left, window.innerWidth - cw - 8));
+  let top = r.bottom + 12;
+  if (top + ch > window.innerHeight - 8) top = r.top - ch - 12;
+  top = Math.max(8, top);
+  card.style.left = left + "px";
+  card.style.top = top + "px";
+}
+
+function renderGuide() {
+  const step = GUIDE_STEPS[guideStep];
+  el.guideStep.textContent = `${guideStep + 1} / ${GUIDE_STEPS.length}`;
+  el.guideTitle.textContent = step.title;
+  el.guideDesc.textContent = step.desc();
+  el.guidePrev.disabled = guideStep === 0;
+  el.guideNext.textContent = guideStep === GUIDE_STEPS.length - 1 ? "完成" : "下一步";
+  placeGuide();
+}
+
+function openGuide() {
+  if (!GUIDE_STEPS.some((s) => s.target() && !s.target().hidden)) return;
+  guideStep = 0;
+  el.guide.hidden = false;
+  renderGuide();
+}
+
+function closeGuide() {
+  guideStep = -1;
+  el.guide.hidden = true;
+}
+
+// 首次自动弹出：由初始化末尾的 maybeAutoOpenGuide() 调用，那时 portBtn 的显隐已确定。
+function maybeAutoOpenGuide() {
+  let seen = false;
+  try {
+    seen = localStorage.getItem(GUIDE_DONE_KEY) === "1";
+  } catch {
+    seen = false;
+  }
+  if (!seen) openGuide();
+}
+
+el.tipTrigger.addEventListener("click", openGuide);
+el.guidePrev.addEventListener("click", () => {
+  if (guideStep > 0) {
+    guideStep--;
+    renderGuide();
+  }
+});
+el.guideNext.addEventListener("click", () => {
+  if (guideStep < GUIDE_STEPS.length - 1) {
+    guideStep++;
+    renderGuide();
+  } else {
+    guideDone();
+    closeGuide();
+  }
+});
+el.guideSkip.addEventListener("click", () => {
+  guideDone();
+  closeGuide();
+});
+// 页面滚动或窗口缩放时，目标按钮位置会变，重新定位浮层。
+window.addEventListener("scroll", () => {
+  if (guideStep >= 0) placeGuide();
+});
+window.addEventListener("resize", () => {
+  if (guideStep >= 0) placeGuide();
+});
+
 // ---------------- 事件绑定 ----------------
 
 el.pingBtn.addEventListener("click", () => doPing(false));
@@ -977,6 +1204,7 @@ if (!api) {
   setDisconnected();
   setStatus("err", "当前环境无法访问串口");
   log("无法使用串口：" + unsupportedReason(), "err");
+  maybeAutoOpenGuide();
 } else {
   // 浏览器版首次必须由用户手势点“选择设备”授权；Electron 版主进程已放行，按钮隐藏、启动即自动连接
   el.portBtn.hidden = !api.requiresUserGesture;
@@ -988,4 +1216,5 @@ if (!api) {
       : "就绪：正在查找设备",
   );
   connectLoop();
+  maybeAutoOpenGuide();
 }

@@ -7,10 +7,11 @@
   "license": "MIT",
   "private": true,
   "scripts": {
-    "dev": "node scripts/dev-server.js",
-    "dev:electron": "electron .",
+    "dev": "npm run build:help && node scripts/dev-server.js",
+    "dev:electron": "npm run build:help && electron .",
     "build": "npm run build:web && npm run build:electron",
-    "build:web": "node scripts/build-web.js",
+    "build:help": "node scripts/build-help.js",
+    "build:web": "npm run build:help && node scripts/build-web.js",
     "build:electron": "electron-builder",
     "build:firmware": "sh esp32c3-sketch/_build.sh",
     "pub": "npm run build:web -- docs"

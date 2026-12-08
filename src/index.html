@@ -21,6 +21,7 @@
         <span id="statusDot" class="dot"></span>
         <span id="statusText">正在查找设备…</span>
         <span class="spacer"></span>
+        <button id="helpBtn" class="ghost">使用说明</button>
         <button id="logBtn" class="ghost">日志</button>
         <button id="connBtn" class="ghost" disabled title="正在查找设备…">连接设备</button>
         <button id="portBtn" class="ghost" hidden>选择设备</button>
@@ -33,12 +34,16 @@
        对应样式：style.css「主区 main」「卡片通用样式」及后续各区块
        ========================================================================== -->
   <main>
-    <!-- 标题区：h1 本身即源码入口，点击在新标签页打开 GitHub 仓库 -->
+    <!-- 标题区：h1 本身即源码入口，点击在新标签页打开 GitHub 仓库；
+         旁边的“?”在未连接时显示，点击可重看三步引导 -->
     <div class="page-title">
       <h1>
         <a href="https://github.com/myst729/pocket-master-custom-control" target="_blank" rel="noopener noreferrer"
           title="查看 GitHub 项目">Pocket Master Custom Control</a>
       </h1>
+      <div id="startTip" class="start-tip-wrap">
+        <button class="tip-trigger" type="button" aria-label="重看上手引导" title="重看上手引导">?</button>
+      </div>
     </div>
 
     <!-- 操作区：读取 / 保存 / 恢复默认 / 清除配对信息，保存后自动 reload -->
@@ -124,13 +129,49 @@
     </div>
   </div>
 
+  <!-- 使用说明弹窗：内容由 USAGE.md 生成，注入到 helpBody -->
+  <div id="helpModal" class="modal" hidden>
+    <div class="help-box">
+      <div class="row help-head">
+        <h2>使用说明</h2>
+        <span class="spacer"></span>
+        <button id="helpCloseBtn" class="icon-close" aria-label="关闭" title="关闭">×</button>
+      </div>
+      <div class="help-main">
+        <nav id="helpToc" class="help-toc" aria-label="使用说明目录"></nav>
+        <div id="helpBody" class="help-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 分步上手引导：依次高亮三个按钮，首次进入自动弹出，完成后写入 localStorage。
+       role=dialog + aria-modal 让读屏把它当浮层；定位由 renderer.js 按目标按钮 rect 计算。 -->
+  <div id="guide" class="guide" role="dialog" aria-modal="true" aria-labelledby="guideTitle" hidden>
+    <div id="guideHole" class="guide-hole" aria-hidden="true"></div>
+    <div id="guideCard" class="guide-card">
+      <div class="guide-head">
+        <span id="guideStep" class="guide-step"></span>
+        <span class="spacer"></span>
+        <button id="guideSkip" class="guide-skip" type="button">跳过</button>
+      </div>
+      <strong id="guideTitle" class="guide-title"></strong>
+      <p id="guideDesc" class="guide-desc"></p>
+      <div class="guide-actions">
+        <button id="guidePrev" class="ghost" type="button">上一步</button>
+        <button id="guideNext" class="primary" type="button">下一步</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ==========================================================================
-       脚本按依赖顺序加载：protocol → client → transport → renderer（最后消费前三者）
+       脚本按依赖顺序加载：protocol → client → transport → help-content → renderer
+       help-content 定义 window.HELP_CONTENT（由 USAGE.md 生成），renderer 最后消费。
        构建时四个标签会合并为一个 app.<hash>.js
        ========================================================================== -->
   <script src="protocol.js"></script>
   <script src="client.js"></script>
   <script src="transport.js"></script>
+  <script src="help-content.js"></script>
   <script src="renderer.js"></script>
 </body>
 

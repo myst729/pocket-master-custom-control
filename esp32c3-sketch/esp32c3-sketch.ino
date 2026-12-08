@@ -34,7 +34,7 @@
 //     {"cmd":"power"}                                      调试：读取电池电压（mV）与电量百分比
 //     {"cmd":"sleep"}                                      调试：立即进入浅睡眠，按键唤醒后重启
 //   设备 -> 上位机
-//     {"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.2","verbose":false,"emulate":false,"live":false}
+//     {"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.4","verbose":false,"emulate":false,"live":false}
 //     {"ok":true,"cmd":"get","keys":[{"key":1,"cc":24,"value":0,"channel":1}, ...]}
 //     {"ok":false,"cmd":"set","error":"out of range"}
 //     {"ok":true,"cmd":"reload"}                           已重新载入按键配置
