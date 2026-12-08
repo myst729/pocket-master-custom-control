@@ -11,7 +11,7 @@ namespace Power
 
     const uint8_t kSampleCount = 10; // 多次采样平均，抑制高阻分压噪声
 
-    // 18650 (Li-ion) 电压-电量对照表，电压从低到高
+    // 3.7V 锂离子电池电压-电量对照表，电压从低到高（按电压换算，与容量/外形无关）
     struct BatPoint
     {
       uint32_t voltage;

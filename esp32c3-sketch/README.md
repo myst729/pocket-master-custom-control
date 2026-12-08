@@ -22,13 +22,13 @@
 
 ## 1. 硬件与板型
 
-| 项目         | 说明                                                             |
-| ------------ | ---------------------------------------------------------------- |
-| 开发板       | 合宙 AirM2M ESP32-C3 核心板（4 MB Flash，ESP32-C3 RISC-V）       |
-| Arduino 板型 | `AirM2M Core ESP32C3`，FQBN 为 `esp32:esp32:AirM2M_CORE_ESP32C3` |
-| USB 转串口   | 板载 CH343P，接 ESP32-C3 的 UART0（GPIO20/21）                   |
-| 串口波特率   | 115200                                                           |
-| 供电 / 电池  | 18650 + MCP73831 充电管理；电池电压经 820K/820K 分压进 ADC       |
+| 项目         | 说明                                                                               |
+| ------------ | ---------------------------------------------------------------------------------- |
+| 开发板       | 合宙 AirM2M ESP32-C3 核心板（4 MB Flash，ESP32-C3 RISC-V）                         |
+| Arduino 板型 | `AirM2M Core ESP32C3`，FQBN 为 `esp32:esp32:AirM2M_CORE_ESP32C3`                   |
+| USB 转串口   | 板载 CH343P，接 ESP32-C3 的 UART0（GPIO20/21）                                     |
+| 串口波特率   | 115200                                                                             |
+| 供电 / 电池  | 3.7V 锂离子电池（600mAh 软包）+ MCP73831 充电管理；电池电压经 820K/820K 分压进 ADC |
 
 > 这块板的 GPIO18/19（ESP32-C3 原生 USB 引脚）在板上是悬空的，USB 走的是 CH343P。因此 **"USB CDC On Boot" 必须保持 Disabled**，开了也没用。
 >
@@ -78,8 +78,6 @@ BLE-MIDI 2.2 的库元数据把 `ArduinoBLE` 列为依赖，库管理器可能�
 - **是 `Arduino_JSON`，不是 `ArduinoJson`**（bblanchon 那个）。包名写错会导致 `#include <Arduino_JSON.h>` 找不到。
 - **不要删除或改写项目目录里的 `ble_midi_client.h`**。BLE-MIDI 2.2 自带的 ESP32 客户端头是按 NimBLE 1.x API 写的，和 NimBLE 2.x 不兼容；这个本地副本已适配 2.6.0，并由 `.ino` 直接引用，不修改已安装的库文件。如果以后升级 NimBLE 大版本，可能需要按同样方式重新适配这个副本。
 
-扫描过程日志默认关闭（避免刷屏）。排障时**不用重刷固件**：打开上位机日志区、点"清空"左侧的"详细日志"按钮即可切换；也可以手动发 `{"cmd":"verbose","on":true}`。这个开关只控制蓝牙扫描高频日志，配对成功 / 失败等关键事件始终输出。如需改开机默认值，仍可在编译期定义 `BLEMIDI_SCAN_DEBUG=1`（运行时仍可再关掉）。
-
 ---
 
 ## 3. 开发板设置（Arduino IDE 的"工具"菜单）
@@ -96,11 +94,7 @@ BLE-MIDI 2.2 的库元数据把 `ArduinoBLE` 列为依赖，库管理器可能�
 | Erase All Flash Before Sketch Upload | Disabled                    | 不要随便开，会清掉 NVS 配置      |
 | Port                                 | CH343P 对应的 COM 口        | 装好驱动后才会出现               |
 
-也可以用命令行编译验证。Arduino IDE 2.x 自带 `arduino-cli`，把它加入 PATH 后在本目录执行：
-
-```bash
-arduino-cli compile --fqbn "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOnBoot=default,CPUFreq=160,FlashFreq=80,PartitionScheme=default,DebugLevel=none,EraseFlash=none"
-```
+命令行编译见第 4 节。
 
 ---
 
@@ -134,7 +128,7 @@ arduino-cli compile --fqbn "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,C
 想在命令行手敲也可以（把 `arduino-cli` 加入 PATH 后，在本目录执行）：
 
 ```bash
-arduino-cli compile -b "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOnBoot=default,CPUFreq=160,FlashFreq=80,PartitionScheme=default,DebugLevel=none,EraseFlash=none" -e
+arduino-cli compile --fqbn "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOnBoot=default,CPUFreq=160,FlashFreq=80,PartitionScheme=default,DebugLevel=none,EraseFlash=none" -e
 ```
 
 板型选项写全，产物才和 IDE 编译的等价（只写裸 FQBN 也能编译，但固件里嵌的 FQBN 字符串不同）。`-e` 把产物导出到本目录下的 `build/esp32.esp32.AirM2M_CORE_ESP32C3/`，其中的 `esp32c3-sketch.ino.merged.bin` 即烧录用固件。
@@ -145,57 +139,23 @@ arduino-cli compile -b "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOn
 
 USB 串口为 115200 8N1，每行一个 JSON，以 `\n` 结束。配置通常由配套上位机（Web / Electron 版）自动完成，手动调试可直接在串口监视器里发：
 
-| 命令                                                  | 作用                                                                                                              |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `{"cmd":"ping"}`                                      | 探测设备，应答含 `product` / `version`                                                                            |
-| `{"cmd":"get"}`                                       | 读取 8 个按键的当前配置                                                                                           |
-| `{"cmd":"set","key":1,"cc":24,"value":0,"channel":1}` | 改单个按键：`key` 1..8，`cc` 0..127 / 255=禁用，`value` 0..127 / 255=切换 / 254=循环（仅 cc=94），`channel` 1..16 |
-| `{"cmd":"reset"}`                                     | 恢复默认按键表（写 NVS）                                                                                          |
-| `{"cmd":"reload"}`                                    | 重新从 NVS 载入按键表到运行时，立即生效；不重启、串口不断连                                                       |
-| `{"cmd":"verbose","on":true}`                         | 打开/关闭蓝牙扫描详细日志，`false` 关闭；立即生效，不重启、不写 NVS                                               |
-| `{"cmd":"emulate","on":true}`                         | 打开/关闭按键模拟；省略 `on` 则取反切换。未配对时打按键日志并推进状态；不重启、不写 NVS                           |
-| `{"cmd":"live","on":true}`                            | 开关演出模式：禁止空闲睡眠、蓝灯呼吸；写 NVS；省略 `on` 则取反切换                                                |
-| `{"cmd":"power"}`                                     | 调试：即时采样电池电压（mV）与电量百分比；只读，不写 NVS、不改运行时状态                                          |
-| `{"cmd":"sleep"}`                                     | 调试：强制立即进入浅睡眠，按键唤醒后重启；绕过空闲/充电判断，仅 DevTools 使用                                     |
-| `{"cmd":"forget"}`                                    | 忘记已学习蓝牙地址并立即重启（不动按键配置）                                                                      |
-| `{"cmd":"factory"}`                                   | 恢复出厂：清除学习地址 + 恢复默认按键表 + 关闭演出模式，重启后生效                                                |
-| `{"cmd":"reboot"}`                                    | 纯重启，保留用于需要完整重启的场景（不清 NVS）                                                                    |
-| `{"cmd":"help"}`                                      | 列出全部命令的用法与用途，应答 `text` 为多行文本；只读，不改状态。UI 无入口，仅 DevTools 调用                     |
+```json
+{"cmd":"ping"}
+{"cmd":"get"}
+{"cmd":"set","key":1,"cc":24,"value":0,"channel":1}
+```
 
-应答形如 `{"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.4","verbose":false,"emulate":false,"live":false}`；`verbose` / `emulate` / `live` 反映三个运行时开关的状态。`set` 越界等错误会返回 `{"ok":false,"cmd":"set","error":"out of range"}`。
+完整的 14 条命令、字段取值范围、应答格式与错误码见[主 README 第 4 节（命令一览）](../README.md#4-命令一览)与[第 5 节（请求 / 响应示例）](../README.md#5-请求--响应示例)；默认按键表与 `254` / `255` 特殊值语义见[第 2 节（数据模型）](../README.md#2-数据模型)。下面只补充固件侧特有的行为。
 
-`live` 应答形如 `{"ok":true,"cmd":"live","on":true}`：打开后设备持续刷新空闲计时，30 分钟无操作也不睡，已配对时蓝灯呼吸提示；状态写 NVS、掉电保持。`sleep` 调试命令仍可强制休眠，与演出模式不冲突。实体上 FUNCTION 键短按也能切换（见第 6 节）。
-
-`power` 应答形如 `{"ok":true,"cmd":"power","milliVolts":4000,"percent":80}`：`milliVolts` 是即时采样的电池电压（单位 mV），`percent` 是按 18650 电压曲线换算的电量百分比（0～100，仅供参考）。它只用于调试，上位机 UI 没有按钮，可通过串口监视器或 DevTools 的 `window.__pocketDebug.send("power")` 调用。注意电池开关断开时 VBAT 母线无电压，读到的是母线残压（约 150 mV），**不代表电池电压**。
+`power` 应答形如 `{"ok":true,"cmd":"power","milliVolts":4000,"percent":80}`：`milliVolts` 是即时采样的电池电压（单位 mV），`percent` 是按 3.7V 锂离子电池电压曲线换算的电量百分比（0～100，仅供参考）。它只用于调试，上位机 UI 没有按钮，可通过串口监视器或 DevTools 的 `window.__pocketDebug.send("power")` 调用。注意电池开关断开时 VBAT 母线无电压，读到的是母线残压（约 150 mV），**不代表电池电压**。
 
 `sleep` 回包形如 `{"ok":true,"cmd":"sleep"}`，设备先回包再进入浅睡眠，走的是与空闲超时相同的路径（熄灯 → 关蓝牙 → `esp_light_sleep_start()`），但**绕过**充电/串口活动判断。串口不能唤醒，需按任一实体键；唤醒后 `esp_restart()` 重新初始化并重新蓝牙配对。同样只用于调试，UI 无按钮，用 `window.__pocketDebug.send("sleep")` 调用。
 
-`help` 回包的 `text` 是一段多行文本，按「查询 / 按键配置 / 运行时开关 / 维护」分组，每条命令都给出**可直接复制的完整 JSON 示例**（如 `{"cmd":"set","key":1,"cc":24,"value":0,"channel":1}`），并在下面标明每个参数的类型、取值范围和是否必填；开头还写明 DevTools 与串口助手两种调用方式。它只读、不改 NVS 与运行时状态，UI 无按钮，用 `window.__pocketDebug.send("help")` 调用。清单写在 `config_serial.cpp`，新增 / 调整命令时改那里即可，帮助内容始终与实际支持命令一致。
+`help` 由设备返回一份按「查询 / 按键配置 / 运行时开关 / 维护」分组的多行文本清单，每条命令都带完整 JSON 示例。清单写在 `config_serial.cpp`，新增 / 调整命令时改那里即可；用法见[主 README 的 help 小节](../README.md#514-help命令帮助)。
 
-两个注意点：
-
-- BLE-MIDI 库自己的调试文本也打在同一个串口上。解析时只认以 `{` 开头且含 `ok` 字段的行。
-- 上位机必须用 `product == "pocket-master-custom-control"` 校验设备身份，避免误连到别的 ESP32 工程。
-- `set` / `reset` 只写 NVS，运行时表要等 `reload` 才更新；上位机保存/恢复默认后会自动发 `reload`，无需重启和重新建连。`reboot` 命令仍保留，供需要完整重启的场景使用。
-
-默认按键表（CC / 值 / 通道）：
-
-| 按键 | CC  | 值  | 通道 | 用途                   |
-| ---- | --- | --- | ---- | ---------------------- |
-| KEY1 | 24  | 0   | 1    | 预设切换（后退）       |
-| KEY2 | 25  | 0   | 1    | 预设切换（前进）       |
-| KEY3 | 92  | 255 | 1    | 鼓机界面显示（切换）   |
-| KEY4 | 93  | 255 | 1    | 鼓机播放/停止（切换）  |
-| KEY5 | 22  | 0   | 1    | 预设组切换（后退）     |
-| KEY6 | 23  | 0   | 1    | 预设组切换（前进）     |
-| KEY7 | 58  | 255 | 1    | 调音表界面显示（切换） |
-| KEY8 | 94  | 254 | 1    | 鼓机节奏型（循环）     |
+解析日志时注意：BLE-MIDI 库自身的调试文本也打在同一个串口上，只认以 `{` 开头且含 `ok` 字段的行。
 
 CC 22/23/24/25 支持长按连发（500 ms 后开始，每 200 ms 一次）；时间参数在 `.ino` 顶部改。
-
-`value=254` 是「循环」型（仅 cc=94 鼓机节奏型有意义）：按键每触发一次依次发 `0`（1/4）→ `1`（2/4）→ … → `9`（9/8）→ `0`，同样支持长按连发。当前循环位置只在运行时变量里，**不写 NVS**，开机或 `reload` 后从第一个节奏型重新开始；蓝牙未配对导致发送失败时进度不推进。`get` 读到的仍是配置值 `254`。
-
-`cc=255` 是「禁用」型：该键按下后**不发送任何 MIDI**，也不参与长按连发。`255` 超出合法 CC 范围 0..127，是带外标记；与 `value=255`（切换）属于不同字段、互不冲突。`get` 照常回读 `cc=255`，`reload` 后立即生效。上位机在「功能」下拉末尾选「禁用」时写入（同时写 `value=0`、`channel=1`）。按下时无论是否配对都会打印 `[按键] KEYn → 禁用，未发送`（上位机日志面板显示为青色），这是按键日志的唯一例外——配对时也不发 MIDI，但会打日志。
 
 **未配对时的按键日志 / 模拟模式**：设备没和 Pocket Master 配对时，按键按下去本来不会发 MIDI。现在这种情况会在串口打印一行 `[按键] KEYn → CCx = v (CHc)`（上位机日志面板显示为青色），方便不接 PM 也能核对配置；禁用键打印 `[按键] KEYn → 禁用，未发送`。`emulate` 命令控制未配对时是否**推进状态**：
 
@@ -217,6 +177,7 @@ CC 22/23/24/25 支持长按连发（500 ms 后开始，每 200 ms 一次）；�
   - 设计取舍：演出/排练现场按键表是精心编排的核心资产，误恢复默认代价远高于重新配对，所以长按不再等价于 `factory`；需要同时恢复默认时用上位机 DevTools 的 `factory`。
 - **演出模式（live）**：舞台演出时避免中途休眠，FUNCTION 短按或 `{"cmd":"live"}` 打开后持续刷新空闲计时，不进入睡眠；蓝灯呼吸提示（未配对慢闪优先）。状态写 NVS、掉电保持。
 - **空闲睡眠**：演出模式关闭 + 电池供电 + 不在充电 + 最近 10 秒无串口数据时，30 分钟无按键操作进入浅睡眠；任意按键唤醒后重启（配置保留）。充电中或上位机正在配置时不会睡。
+- **扫描日志**：配对过程日志默认关闭（避免刷屏）。排障时**不用重刷固件**：打开上位机日志区、点“清空”左侧的“详细日志”按钮即可切换；也可以手动发 `{"cmd":"verbose","on":true}`。这个开关只控制蓝牙扫描高频日志，配对成功 / 失败等关键事件始终输出。如需改开机默认值，仍可在编译期定义 `BLEMIDI_SCAN_DEBUG=1`（运行时仍可再关掉）。
 
 ---
 

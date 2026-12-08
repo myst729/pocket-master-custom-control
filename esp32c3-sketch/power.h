@@ -14,7 +14,7 @@ namespace Power
   // 采样电池分压并还原为实际电压（毫伏）
   uint32_t readMilliVolts();
 
-  // 18650 (Li-ion) 电压 -> 电量百分比
+  // 3.7V 锂离子电池电压 -> 电量百分比（按电压换算，与容量/外形无关）
   uint8_t voltageToPercent(uint32_t milliVolts);
 
   // 是否正在充电（STAT 引脚为低电平）。

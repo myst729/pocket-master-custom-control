@@ -14,10 +14,11 @@
 
 `esp32c3-sketch.ino.merged.bin` 是 ESP32-C3 控制端的预编译固件（**v0.2.4**），随上位机仓库附带，便于不搭 Arduino 环境也能直接烧录。上位机通过 USB 串口配置按键时，设备必须运行这份固件。
 
-- 固件源码（Arduino sketch）：本仓库的 [`esp32c3-sketch/`](../esp32c3-sketch/)
-- 源码侧文档（硬件、依赖、协议、目录结构）：见 [`esp32c3-sketch/README.md`](../esp32c3-sketch/README.md)
-- 上位机 / 协议文档：[项目 README](../README.md)
-- 上位机在线版：<https://myst729.github.io/pocket-master-custom-control/>
+## 原理图
+
+`schematic.pdf` 是控制板的原理图，涵盖 ESP32-C3 核心板接口、8 个脚踏键与 FUNCTION 键、三颗 LED、3.7V 锂离子电池（600mAh 软包）+ MCP73831 充电电路和电池分压采样。引脚分配与元件参数也可在[固件 README 的硬件章节](../esp32c3-sketch/README.md#1-硬件与板型)查到。
+
+PCB layout 与 3D 外壳不入库——这部分后续调整空间较大，目前以原理图为准。
 
 ## 烧录
 
@@ -73,12 +74,22 @@ Windows 常见坑：如果提示找不到 `esptool` 命令，把 Python 安装�
 
 ## 从源码重新编译
 
-改动固件逻辑或协议后需重新编译生成 bin：板型选 `esp32:esp32:AirM2M_CORE_ESP32C3`，`USB CDC On Boot` 保持 Disabled，其余设置见源码 README。
+改动固件逻辑或协议后需重新编译生成 bin。环境搭建、板型设置和编译步骤见[固件 README](../esp32c3-sketch/README.md)，烧录用固件取编译产物中的 `esp32c3-sketch.ino.merged.bin`，覆盖本目录同名文件即可。
 
-Arduino IDE 里用「项目 → 导出编译的二进制」；命令行等价写法（把 `arduino-cli` 加入 PATH 后，在 [`esp32c3-sketch/`](../esp32c3-sketch/) 目录里执行）：
+命令行最短写法（把 `arduino-cli` 加入 PATH 后，在 [`esp32c3-sketch/`](../esp32c3-sketch/) 目录里执行）：
 
 ```bash
-arduino-cli compile -b "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOnBoot=default,CPUFreq=160,FlashFreq=80,PartitionScheme=default,DebugLevel=none,EraseFlash=none" -e
+arduino-cli compile --fqbn "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,CDCOnBoot=default,CPUFreq=160,FlashFreq=80,PartitionScheme=default,DebugLevel=none,EraseFlash=none" -e
 ```
 
-板型选项写全，产物才和 IDE 编译的等价（只写裸 FQBN 也能编译，但固件里嵌的 FQBN 字符串不同）。`-e` 把产物导出到 `esp32c3-sketch/build/esp32.esp32.AirM2M_CORE_ESP32C3/`，其中的 `esp32c3-sketch.ino.merged.bin` 即烧录用固件。
+板型选项写全，产物才和 IDE 编译的等价；`-e` 导出到 `esp32c3-sketch/build/esp32.esp32.AirM2M_CORE_ESP32C3/`。
+
+---
+
+## 相关文档
+
+- 固件源码（Arduino sketch）：[`esp32c3-sketch/`](../esp32c3-sketch/)
+- 源码侧文档（硬件、依赖、协议、目录结构）：[`esp32c3-sketch/README.md`](../esp32c3-sketch/README.md)
+- 上位机 / 协议文档：[项目 README](../README.md)
+- 使用者说明书：[USAGE.md](../USAGE.md)
+- 上位机在线版：<https://myst729.github.io/pocket-master-custom-control/>
