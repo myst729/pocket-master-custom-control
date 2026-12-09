@@ -13,6 +13,7 @@
 <body>
   <!-- ==========================================================================
        顶栏：串口连接状态 + 断开/连接设备 + 日志开关；浏览器版才显示「选择设备」
+       「下载」是指向 GitHub latest release 的外链，复用 ghost 按钮外观
        对应样式：style.css「顶栏 header」
        ========================================================================== -->
   <header>
@@ -21,10 +22,12 @@
         <span id="statusDot" class="dot"></span>
         <span id="statusText">正在查找设备…</span>
         <span class="spacer"></span>
-        <button id="helpBtn" class="ghost">使用说明</button>
-        <button id="logBtn" class="ghost">日志</button>
+        <a class="ghost" href="https://github.com/myst729/pocket-master-custom-control/releases/latest"
+          target="_blank" rel="noopener noreferrer" title="前往 GitHub 下载最新版固件与桌面工具">下载</a>
+        <button id="helpBtn" class="ghost" title="阅读用户手册">手册</button>
+        <button id="logBtn" class="ghost" title="显示/隐藏日志">日志</button>
         <button id="connBtn" class="ghost" disabled title="正在查找设备…">连接设备</button>
-        <button id="portBtn" class="ghost" hidden>选择设备</button>
+        <button id="portBtn" class="ghost" hidden title="授权端口访问以便连接设备">选择设备</button>
       </div>
     </section>
   </header>
@@ -81,8 +84,8 @@
       <div class="row">
         <h2>日志</h2>
         <span class="spacer"></span>
-        <button id="verboseBtn" class="ghost" title="切换固件蓝牙扫描详细日志，无需重刷固件" disabled>详细日志：关</button>
-        <button id="clearLogBtn" class="ghost">清空</button>
+        <button id="verboseBtn" class="ghost" title="显示/隐藏蓝牙扫描详细日志" disabled>详细日志：关</button>
+        <button id="clearLogBtn" class="ghost" title="清空日志">清空</button>
       </div>
       <pre id="log"></pre>
     </section>
@@ -129,16 +132,16 @@
     </div>
   </div>
 
-  <!-- 使用说明弹窗：内容由 USAGE.md 生成，注入到 helpBody -->
+  <!-- 用户手册弹窗：内容由 USAGE.md 生成，注入到 helpBody -->
   <div id="helpModal" class="modal" hidden>
     <div class="help-box">
       <div class="row help-head">
-        <h2>使用说明</h2>
+        <h2>Pocket Master Custom Control 用户手册</h2>
         <span class="spacer"></span>
         <button id="helpCloseBtn" class="icon-close" aria-label="关闭" title="关闭">×</button>
       </div>
       <div class="help-main">
-        <nav id="helpToc" class="help-toc" aria-label="使用说明目录"></nav>
+        <nav id="helpToc" class="help-toc" aria-label="用户手册目录"></nav>
         <div id="helpBody" class="help-body"></div>
       </div>
     </div>

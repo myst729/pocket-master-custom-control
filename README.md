@@ -2,7 +2,7 @@
 
 供上位机（Web 版 / Electron 版共用同一套代码）通过 USB 配置 8 个按键的 `sendControlChange` 参数。
 
-> **如果你只是使用者**，想了解怎么配对、踩键、改按键、演出模式与故障排查，请看 **[USAGE.md（使用说明）](USAGE.md)**。那份文档也会自动显示在上位机右上角的「使用说明」按钮里。
+> **如果你只是使用者**，想了解怎么配对、踩键、改按键、演出模式与故障排查，请看 **[USAGE.md（用户手册）](USAGE.md)**。那份文档也会自动显示在上位机右上角的「用户手册」按钮里。
 > 本文件面向开发者，说明串口协议与实现细节。
 
 - 上位机在线地址：[https://myst729.github.io/pocket-master-custom-control/](https://myst729.github.io/pocket-master-custom-control/)
@@ -223,7 +223,7 @@ await window.__pocketDebug.send({
 | `__pocketProtocol`  | 协议层：命令构造、响应解析、CC 映射    |
 | `__pocketClient`    | 会话层工厂 `createClient()`            |
 | `__pocketTransport` | 传输层工厂                             |
-| `__pocketHelp`      | 内置使用说明的 HTML 字符串             |
+| `__pocketHelp`      | 内置用户手册的 HTML 字符串             |
 | `__pocketDebug`     | 本节的调试入口，只含 `send()` 一个方法 |
 
 前四个是各模块之间传递依赖用的，不暴露 `api` 实例；`__pocketDebug` 也不暴露 `api`，日志开关直接用右上角的“日志”按钮。

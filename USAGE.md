@@ -1,4 +1,4 @@
-# Pocket Master Custom Control 使用说明
+# Pocket Master Custom Control
 
 踩下脚边的按键，就能控制 Sonicake Pocket Master 切换预设、开关鼓机、打开调音表，不用再弯腰去按效果器上的按钮。每个按键做什么都可以自定义。
 

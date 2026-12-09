@@ -126,6 +126,23 @@ button.ghost {
   background: transparent;
 }
 
+/* 顶栏外链（下载）：复用 ghost 按钮外观，去掉下划线 */
+a.ghost {
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.4;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.ghost:hover {
+  border-color: var(--accent);
+}
+
 /* 右上角开关的“已打开”态（日志） */
 button.ghost.active {
   border-color: var(--accent);
@@ -369,7 +386,6 @@ button.tip-trigger:hover {
   border-radius: 8px;
   box-shadow: 0 0 0 9999px var(--guide-mask), 0 0 0 4px var(--accent-halo);
   pointer-events: none;
-  transition: width 0.2s ease, height 0.2s ease;
   /* transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease; */
 }
 
@@ -709,7 +725,7 @@ tr.changed td:first-child {
 }
 
 /* ==========================================================================
-   使用说明弹窗 .help-box
+   用户手册弹窗 .help-box
    内容与确认弹窗共用 .modal 遮罩，但面板更宽、可滚动；内文由 USAGE.md 生成，
    所有样式限定在 .help-body 作用域，避免影响主界面同名元素。
    ========================================================================== */

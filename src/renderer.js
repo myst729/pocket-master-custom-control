@@ -543,7 +543,7 @@ function syncConnectionButton() {
   el.connBtn.disabled =
     !api || disconnecting || (!connected && !manualDisconnect);
   el.connBtn.title = connected
-    ? "释放串口，便于刷入固件"
+    ? "释放被配置工具占用的串口，不会收回授权"
     : manualDisconnect
       ? "重新连接设备，休眠的设备将被唤醒"
       : "正在查找设备…";
@@ -821,7 +821,7 @@ async function doSetVerbose() {
     const res = await api.request({ cmd: "verbose", on: next });
     if (res && res.ok && typeof res.on === "boolean") {
       setVerboseState(res.on);
-      log(`固件扫描详细日志已${res.on ? "打开" : "关闭"}（无需重启）`);
+      log(`蓝牙扫描详细日志已${res.on ? "打开" : "关闭"}`);
       return res;
     }
     log(
@@ -960,12 +960,12 @@ async function doSave() {
   });
 }
 
-// ---------------- 使用说明 ----------------
+// ---------------- 用户手册 ----------------
 
 // 内容来自 USAGE.md 生成的 window.__pocketHelp，只维护那一份 Markdown。
 el.helpBody.innerHTML =
   window.__pocketHelp.content ||
-  "<p>使用说明内容未生成，请执行 npm run build:help。</p>";
+  "<p>用户手册内容未生成，请执行 npm run build:help。</p>";
 
 // 目录锚点：直接取已渲染内容里的 h2（USAGE.md 的九个章节），不另维护一份标题列表。
 // 给每个 h2 编号后用按钮跳转，滚动容器是 help-body，所以滚动位置按 h2 的 offsetTop 计算。
@@ -1043,7 +1043,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ---------------- 分步上手引导 ----------------
-// 依次高亮：连接按钮 → 读取配置 → 保存修改 → 阅读使用说明。首次进入自动弹出，
+// 依次高亮：连接按钮 → 读取配置 → 保存修改 → 阅读用户手册。首次进入自动弹出，
 // 完成或跳过后写 localStorage，以后不再自动弹；标题旁的“?”可随时重看。
 
 const GUIDE_DONE_KEY = "pocket-master-guide-done";
@@ -1053,23 +1053,23 @@ const GUIDE_STEPS = [
     title: "连接设备",
     desc: () =>
       api && api.requiresUserGesture
-        ? "点击「选择设备」完成端口访问授权，桌面版插上 USB 会自动完成授权。"
-        : "点击「连接设备」接上脚踏控制器。首次使用请确认 USB 线已插好。",
+        ? "授权端口访问，桌面版接上 USB 会自动完成授权。"
+        : "连接控制器，首次使用请确认 USB 线已接好。",
   },
   {
     target: () => el.getBtn,
     title: "读取配置",
-    desc: () => "点击这里，表格会从设备读取当前保存的按键功能。",
+    desc: () => "配置工具会从设备读取当前保存的按键功能。",
   },
   {
     target: () => el.saveBtn,
     title: "保存改动",
-    desc: () => "调整好每个按键的功能和取值，点击这里立刻生效。",
+    desc: () => "调整好每个按键的功能和取值，保存后立刻生效。",
   },
   {
     target: () => el.helpBtn,
-    title: "阅读使用说明",
-    desc: () => "了解更详细的用法和常见问题的解决办法，请阅读「使用说明」。",
+    title: "阅读用户手册",
+    desc: () => "了解更详细的用法和常见问题的解决办法。",
   },
 ];
 

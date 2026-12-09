@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, session } = require("electron");
+const { app, BrowserWindow, dialog, session, shell } = require("electron");
 const path = require("path");
 
 // 窗口外观集中在这里，调整时不用翻 createWindow()。
@@ -67,6 +67,13 @@ function createWindow() {
       backgroundThrottling: false, // 会话层（心跳等）跑在渲染进程，后台不要被节流
     },
   });
+  // 外链交给系统默认浏览器。Electron 默认会在应用内新开窗口加载网页，
+  // 这里拦下 target="_blank" 的窗口请求，只放行 http(s)，其余一律拒绝。
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+
   // file:// 在 Electron 里属于安全上下文，Web Serial 可直接用
   win.loadFile(WINDOW_CONFIG.PAGE);
 }

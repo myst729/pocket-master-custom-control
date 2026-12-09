@@ -1,10 +1,10 @@
-// 把根目录的 USAGE.md（面向使用者的说明书，唯一内容源）转成上位机内置帮助页。
+// 把根目录的 USAGE.md（面向使用者的用户手册，唯一内容源）转成上位机内置帮助页。
 // 产物 src/help.js 定义 window.__pocketHelp（HTML 字符串），由 renderer.js
-// 注入帮助弹窗。改说明书只需改 USAGE.md，dev / build / pub 各入口都会自动重新生成。
+// 注入帮助弹窗。更新用户手册只需编辑 USAGE.md，dev / build / pub 各入口都会自动重新生成。
 //
 // 这里只实现本项目 USAGE.md 用到的 Markdown 子集（标题/段落/列表/表格/引用/
 // 代码块/分隔线/粗体/行内代码/链接），不引入第三方依赖。所有文本先做 HTML 转义，
-// 再拼接允许的标记，链接只允许 http(s)，避免说明书内容引入可执行脚本。
+// 再拼接允许的标记，链接只允许 http(s)，避免用户手册内容引入可执行脚本。
 // 生成的 HTML 不含内联 style/script：站点 CSP 限定 script-src/style-src 'self'，
 // 样式全部走 style.css 里 .help-body 作用域下的类。
 
@@ -182,7 +182,7 @@ const md = fs.readFileSync(SRC, "utf8");
 const html = renderMarkdown(md);
 const banner = [
   "// 本文件由 scripts/build-help.js 从 USAGE.md 自动生成，请勿手动修改。",
-  "// 修改说明书请编辑根目录的 USAGE.md，然后执行 npm run build:help。",
+  "// 更新用户手册请编辑根目录的 USAGE.md，然后执行 npm run build:help。",
   "",
 ].join("\n");
 fs.writeFileSync(

@@ -91,5 +91,5 @@ arduino-cli compile --fqbn "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,C
 - 固件源码（Arduino sketch）：[`esp32c3-sketch/`](../esp32c3-sketch/)
 - 源码侧文档（硬件、依赖、协议、目录结构）：[`esp32c3-sketch/README.md`](../esp32c3-sketch/README.md)
 - 上位机 / 协议文档：[项目 README](../README.md)
-- 使用者说明书：[USAGE.md](../USAGE.md)
-- 上位机在线版：<https://myst729.github.io/pocket-master-custom-control/>
+- 用户手册：[USAGE.md](../USAGE.md)
+- 在线配置工具：<https://myst729.github.io/pocket-master-custom-control/>
