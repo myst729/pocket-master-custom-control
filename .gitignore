@@ -3,5 +3,6 @@ dist/
 dist-web/
 dist-electron/
 node_modules/
+src-tauri/target/
 out/
 *.log

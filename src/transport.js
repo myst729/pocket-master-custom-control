@@ -196,8 +196,110 @@
     };
   }
 
-  // 不支持 Web Serial 的环境（非桌面 Chrome / Edge，或非安全上下文）返回 null
+  // ---------------- Tauri ----------------
+  // Tauri 不暴露 navigator.serial，串口由 Rust 侧 serialport-rs 直接管理
+  // （打开后 RTS 复位脉冲，复刻 Web Serial 的硬件时序，见 src-tauri/src/serial.rs）。
+  // 这里只做薄封装：invoke 调命令，setInterval 轮询事件，契约与 Web Serial 版一致。
+  function createTauriTransport() {
+    const bus = makeEmitter();
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    let pollTimer = null;
+
+    // 事件轮询：Rust worker 把字节/状态/错误排进队列，这里定期取走分发。
+    // 20ms 足够跟上固件 banner 与心跳，开销可忽略。
+    async function poll() {
+      try {
+        const events = await invoke("serial_drain");
+        for (const e of events) {
+          switch (e.type) {
+            case "data":
+              bus.emit("data", e.text);
+              break;
+            case "status":
+              // 状态提示走日志：前端 client 只认 data/error/close，这里借用 error 通道的
+              // 静默级别不合适，故直接忽略；真正需要展示的启动信息固件已自己打印。
+              break;
+            case "error":
+              bus.emit("error", e.text);
+              break;
+            case "closed":
+              bus.emit("close");
+              break;
+          }
+        }
+      } catch (_) {
+        /* 轮询期间窗口卸载/命令未就绪，忽略 */
+      }
+    }
+
+    function startPoll() {
+      if (!pollTimer) pollTimer = setInterval(poll, 20);
+    }
+    function stopPoll() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    return {
+      requiresUserGesture: false,
+
+      async list() {
+        const ports = await invoke("serial_list");
+        return ports.map((p) => ({
+          id: p.id,
+          label: p.label,
+          vendorId: p.vendor_id,
+          manufacturer: p.manufacturer,
+          pnpId: p.pnp_id,
+        }));
+      },
+
+      async open(id) {
+        await invoke("serial_open", { path: id });
+        startPoll();
+      },
+
+      write(text) {
+        return invoke("serial_write", { text });
+      },
+
+      async close() {
+        await invoke("serial_close");
+        stopPoll();
+      },
+
+      onData: bus.onData,
+      onError: bus.onError,
+      onClose: bus.onClose,
+    };
+  }
+
+  // Tauri 下所有 target="_blank" 的 <a> 交给系统默认浏览器（对齐 Electron）。
+  // Web 版浏览器 / Electron 版由各自处理，这里只在 Tauri 下拦截。
+  function isTauri() {
+    return !!(window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);
+  }
+  if (isTauri()) {
+    document.addEventListener("click", (ev) => {
+      const a =
+        ev.target &&
+        ev.target.closest &&
+        ev.target.closest("a[target='_blank']");
+      if (!a || !a.href) return;
+      ev.preventDefault();
+      window.__TAURI_INTERNALS__
+        .invoke("open_external", { url: a.href })
+        .catch(() => {});
+    });
+  }
+
+  // 环境检测：Tauri > Web Serial > null
   function createTransport() {
+    if (isTauri()) {
+      return createTauriTransport();
+    }
     if (typeof navigator !== "undefined" && navigator.serial) {
       return createWebSerialTransport();
     }

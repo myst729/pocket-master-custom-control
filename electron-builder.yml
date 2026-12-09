@@ -1,0 +1,35 @@
+# Electron 打包配置
+# 从 package.json 的 build 字段分离，electron-builder 会自动识别此文件
+appId: com.myst729.pocket-master-custom-control
+productName: Pocket Master Custom Control
+
+# 只打包源码与 package.json，node_modules 由 electron-builder 按依赖分析精简
+files:
+  - src/**/*
+  - package.json
+
+directories:
+  output: dist-electron
+
+win:
+  icon: src/assets/icon.png
+  target:
+    - target: portable
+      arch:
+        - x64
+
+mac:
+  icon: src/assets/icon.png
+  category: public.app-category.music
+  target:
+    - target: zip
+      arch:
+        - universal
+
+linux:
+  icon: src/assets/icon.png
+  category: Utility
+  target:
+    - target: AppImage
+      arch:
+        - x64

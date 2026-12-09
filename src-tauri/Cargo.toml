@@ -1,0 +1,18 @@
+[package]
+name = "pocket-master-custom-control"
+version = "0.1.0"
+description = "ESP32-C3 Bluetooth MIDI Control for Sonicake Pocket Master"
+authors = ["Leo Deng"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serialport = "4.10.1"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

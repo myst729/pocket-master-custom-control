@@ -1,4 +1,4 @@
-# 主构建流程：Electron 三平台 + ESP32-C3 固件 + Web 产物
+# 主构建流程：Electron 三平台 + Tauri 三平台 + ESP32-C3 固件 + Web 产物
 # 触发：push 到 master，或在 Actions 页面手动触发
 name: Build
 
@@ -61,6 +61,76 @@ jobs:
             dist-electron/*.exe
             dist-electron/*.zip
             dist-electron/*.AppImage
+          if-no-files-found: error
+
+  # Tauri 上位机：Windows 单 exe / macOS universal .app(zip) / Linux AppImage
+  # 串口层是 Rust 侧 serialport-rs（RTS 复位策略），不依赖 serialplugin
+  # macOS 用 universal-apple-darwin 同时产出 arm64 + x86_64，产物在 target/universal-apple-darwin/release/
+  tauri:
+    name: Build Tauri (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: tauri_windows
+          - os: macos-latest
+            artifact: tauri_macos
+          - os: ubuntu-latest
+            artifact: tauri_linux
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+
+      # Tauri 原生依赖：Linux 用 webkit2gtk 等；Windows/macOS runner 自带
+      # libudev-dev 是 serialport-rs 在 Linux 上枚举 USB 端口信息所必需
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libfuse2 libudev-dev
+
+      - name: Install Dependencies
+        run: npm ci
+
+      # Windows / Linux：build:tauri 先跑 npm run pub 生成 docs/，再 tauri build
+      - name: Build Application
+        if: runner.os != 'macOS'
+        run: npm run build:tauri
+
+      # macOS：universal 二进制（arm64 + x86_64 原生），Tauri 自动 lipo 合并
+      # 指定 --target 后产物落在 target/universal-apple-darwin/release/
+      - name: Build Application (macOS Universal)
+        if: runner.os == 'macOS'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          npm run pub
+          npx tauri build --target universal-apple-darwin
+
+      # macOS: tauri 产出 .app bundle，用 ditto 打成 zip（保留符号链接与资源分支）
+      - name: Zip macOS app
+        if: runner.os == 'macOS'
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle/macos
+          ditto -c -k --sequesterRsrc --keepParent "Pocket Master Custom Control.app" "Pocket Master Custom Control.app.zip"
+
+      # Windows: bundle.active=false，产物是 target/release 下的裸 exe
+      # macOS: universal .app 打成的 zip；Linux: AppImage
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            src-tauri/target/release/*.exe
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.zip
+            src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
   # Web 上位机：构建 docs/ 并提交回仓库，由 GitHub Pages 发布
