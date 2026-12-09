@@ -246,6 +246,7 @@
                 ok: true,
                 path: p.label || p.id,
                 product: res.product || "",
+                version: res.version || "",
                 verbose: res.verbose === true,
               };
             } catch (_) {
@@ -297,6 +298,7 @@
             ok: true,
             path: picked.label || picked.id,
             product: res.product || "",
+            version: res.version || "",
             verbose: res.verbose === true,
           };
         } catch (e) {
