@@ -1,12 +1,13 @@
 # ESP32-C3 蓝牙 MIDI 控制器 · 按键配置串口协议
 
-供上位机（Web 版 / Electron 版共用同一套代码）通过 USB 配置 8 个按键的 `sendControlChange` 参数。
+供上位机通过 USB 配置 8 个按键的 `sendControlChange` 参数。上位机有三种形态：**Web 版**（浏览器）和两个桌面版 **Electron 版** / **Tauri 版**；三者共用同一套前端代码，其中 Tauri 版的串口层由 Rust 直接实现（见 [6.4 节](#64-tauri-版实现差异)）。
 
 > **如果你只是使用者**，想了解怎么配对、踩键、改按键、演出模式与故障排查，请看 **[USAGE.md（用户手册）](USAGE.md)**。那份文档也会自动显示在上位机右上角的「用户手册」按钮里。
 > 本文件面向开发者，说明串口协议与实现细节。
 
 - 上位机在线地址：[https://myst729.github.io/pocket-master-custom-control/](https://myst729.github.io/pocket-master-custom-control/)
 - 固件与原理图：[`hardware/`](hardware/)（固件源码见 [`esp32c3-sketch/`](esp32c3-sketch/)）
+- Tauri 桌面版后端：[`src-tauri/`](src-tauri/)（Rust 串口层与打包配置，见 [6.4 节](#64-tauri-版实现差异)）
 
 ## 目录
 
@@ -39,6 +40,7 @@
   - [6.1 连接失败排查](#61-连接失败排查)
   - [6.2 连接状态与按钮对应表](#62-连接状态与按钮对应表)
   - [6.3 上位机行为细节](#63-上位机行为细节)
+  - [6.4 Tauri 版实现差异](#64-tauri-版实现差异)
 - [7. 已知限制](#7-已知限制)
 - [8. 附：MIDI 对照表](#8-附midi-对照表)
 
@@ -46,7 +48,7 @@
 
 > **术语约定**：
 >
-> - **连接** = 上位机（Web / Electron）与 ESP32-C3 之间的 USB 串口链路，如「设备已连接」「串口保持连接」。
+> - **连接** = 上位机（Web / Electron / Tauri 任一形态）与 ESP32-C3 之间的 USB 串口链路，如「设备已连接」「串口保持连接」。
 > - **配对** = ESP32-C3 与 Pocket Master 之间的蓝牙链路，如「扫描配对」「按地址回配」「清除配对信息」。
 
 | 项目        | 值                                                  |
@@ -520,11 +522,14 @@ console.log(res.text); // 多行文本，含每个命令的用法与用途
    建议只接受**以 `{` 开头且含 `"ok"` 字段**的行作为响应。
 3. **应答匹配**：协议无请求 id；按“发送后读取下一条合法响应”即可（`set`/`reset` 的响应里带 `cmd` 可做校验）。
 4. **超时重试**：会话层默认 1500 ms 超时，`reload` / `forget` 等需要等待生效的命令放宽到 3000 ms；设备 `loop()` 里有 2 ms 延迟，正常响应会很快。
-5. **打开串口可能引起复位**：CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开端口时可能使 ESP32 复位。传输层在 `open()` 后调用 `setSignals()` 把 DTR/RTS 置为 false 尽量减小抖动；会话层再等待约 0.9 秒并重试 ping 两次兜底。部分平台不支持 `setSignals()`，因此仍需等待重试这一步。
+5. **打开串口可能引起复位**：CH343P 的 DTR/RTS 接了 EN/BOOT，主机打开端口时可能使 ESP32 复位。Web / Electron 的传输层在 `open()` 后调用 `setSignals()` 把 DTR/RTS 置为 false 尽量减小抖动；会话层再等待约 0.9 秒并重试 ping 两次兜底。部分平台不支持 `setSignals()`，因此仍需等待重试这一步。Tauri 版不经过 Web Serial，改用显式的 RTS 脉冲复位，见 [6.4 节](#64-tauri-版实现差异)。
 6. **推荐流程**：`ping` 确认在线 → `get` 拉取当前配置 → 用户在 UI 里编辑 → 对每个改动的按键发一次 `set` → 发 `reload` 让配置立即生效（串口保持连接，无需重连）。
 
-上位机统一走 Web Serial（`navigator.serial`），不再依赖 `serialport` 等原生模块：
-浏览器端要求桌面版 Chrome / Edge 且为安全上下文（`https://` 或 `localhost`），Electron 端在 `session` 上放行串口权限后同样使用它。
+三种上位机的串口实现不同，但**协议层、会话层、UI 与前端逻辑共用同一套代码**（`src/`），只是传输层 `createTransport()` 按环境选择后端：
+
+- **Web 版**：走 Web Serial（`navigator.serial`），要求桌面版 Chrome / Edge 且为安全上下文（`https://` 或 `localhost`）。
+- **Electron 版**：同样走 Web Serial，主进程在 `session` 上放行串口权限，所以启动即自动扫描，无需手动授权。
+- **Tauri 版**：不暴露 `navigator.serial`，由 Rust 侧 `serialport-rs` 直接管理串口，前端通过 `invoke` 调命令、轮询事件；具体差异见 [6.4 节](#64-tauri-版实现差异)。
 
 ### 6.1 连接失败排查
 
@@ -539,7 +544,7 @@ console.log(res.text); // 多行文本，含每个命令的用法与用途
 
 连接行为补充：
 
-- **Electron 版启动即自动连接**：主进程已对所有串口放行权限，`getPorts()` 能直接列出设备，无需手动点“选择设备”；浏览器版仍需首次手动授权（两个 origin 的授权互相独立）。
+- **桌面版（Electron / Tauri）启动即自动连接**：Electron 主进程已对所有串口放行权限，`getPorts()` 能直接列出设备；Tauri 由 Rust 侧直接枚举串口，两者都无需手动点“选择设备”。浏览器版仍需首次手动授权（两个 origin 的授权互相独立）。
 - 顶栏“断开设备 / 连接设备”用于**主动释放串口占用**（例如要给 ESP32 刷入固件）。点击“断开设备”后上位机会关闭端口并进入暂停态（状态栏“连接已断开”），不打开任何端口；刷完固件后可点“连接设备”，或**重新插拔 USB** 让上位机自动检测并恢复连接。页面打开时自动连接已授权端口的行为不变。
 - 暂停态只按端口 id 变化判断“重新插拔”：设备休眠但仍插在 USB 上时不会被唤醒；若休眠期间按实体键唤醒（未拔插），需手动点“连接设备”。休眠中的设备在被连接时会被 DTR/RTS 抖动复位唤醒，按钮悬停提示会说明这一点。
 - 串口刚打开时，CH343P 的 DTR/RTS 变化可能使 ESP32 复位，会话层会等待约 0.9 秒并重试 ping 两次。
@@ -569,6 +574,28 @@ console.log(res.text); // 多行文本，含每个命令的用法与用途
 - 右上角“日志”可打开收发记录（默认关闭）；面板关闭时仍会在内存里保留最近 300 行，打开后一次性回填，方便回看故障发生前的日志。“清空”按钮会同时清掉缓冲。
 - “清空”左侧的“详细日志”按钮可**在运行时**开关固件的蓝牙扫描日志，无需重刷固件，排查完关掉即可；它控制的是串口上的流量，前端缓冲不受影响。
 - 未配对时按键会在日志里打印一行青色的 `[按键] KEYn → CCx = v (CHc)`（禁用键为 `[按键] KEYn → 禁用，未发送`）；配合 DevTools 的 `emulate` 开关（见 [5.10 节](#510-emulate按键模拟)）可在不接 Pocket Master 的情况下验证循环 / 切换序列。
+
+### 6.4 Tauri 版实现差异
+
+Tauri 版复用 `src/` 下全部前端代码，只有传输层换成 Rust 实现（`src-tauri/`），协议层与会话层完全共用。与 Web / Electron 版的关键差异：
+
+- **串口后端**：不用 Web Serial，由 Rust 侧 `serialport-rs` 直接读写。前端 `createTauriTransport()` 通过 `window.__TAURI_INTERNALS__.invoke` 调用 `serial_open` / `serial_write` / `serial_close` / `serial_list`，并用定时器轮询 `serial_drain` 拉取收到的数据；事件契约与 Web Serial 版一致，所以会话层无感知。
+- **启动复位时序**：CH343P 的 DTR/RTS 接 EN/BOOT，打开端口时会触发 ESP32 复位，固件启动 banner（固件版本、KEY 表、蓝牙搜索）只在复位后短暂输出一次。Web Serial 由浏览器处理好这个时序；Tauri 里实测多种方案后确认，需在打开端口**先等读线程就位，再制造一次 80 ms 的 RTS 高→低脉冲**（`src-tauri/src/serial.rs` 的 `reset_rts()`，DTR 全程保持低以免芯片进入下载模式），才能完整捕获启动 banner，而无需额外发 `reboot` 命令。
+- **流式 UTF-8 解码**：串口数据按字节块到达，一个汉字是 3 字节，若块边界恰好切在字符中间，`from_utf8_lossy` 按块独立解码会产生替换字符（日志里出现 `◆`）。Rust 侧实现了 `Utf8Stream`，行为对齐浏览器的 `TextDecoder(stream: true)`——有效部分立即输出，不完整的尾字节留到下一块拼接；`serial.rs` 内有单元测试覆盖任意字节位置切分。
+- **外链**：所有 `target="_blank"` 的链接在 Tauri 下转发给 `open_external` 命令用系统默认浏览器打开，与 Electron 的 `shell.openExternal()` 行为一致。
+
+**构建与产物**（GitHub Actions `.github/workflows/build.yml` 的 `tauri` job，三平台矩阵）：
+
+| 平台    | 命令 / target                                   | 产物                                           |
+| ------- | ----------------------------------------------- | ---------------------------------------------- |
+| Windows | `npm run build:tauri`（`bundle.active: false`） | `target/release/*.exe` 单文件（免安装）        |
+| macOS   | `tauri build --target universal-apple-darwin`   | `.app` → `ditto` 打成 `.zip`，arm64 + x64 通用 |
+| Linux   | `npm run build:tauri`（平台配置开 AppImage）    | `.AppImage`                                    |
+
+- Windows 单 exe 依赖系统 WebView2 Runtime（Win10 1803+ / Win11 预装），不打包浏览器内核，所以体积很小（约 8.7 MB）。
+- macOS 用 universal 二进制，一个 zip 原生支持两种架构；Linux 依赖 `libudev-dev` 等系统库。
+- `build.rs` 显式声明 `cargo:rerun-if-changed=icons`，否则更换图标后增量编译不会重新嵌入 exe 图标资源。
+- 图标统一由 `src/assets/icon.svg` 经 `tauri icon` 生成到 `src-tauri/icons/`。
 
 ---
 
