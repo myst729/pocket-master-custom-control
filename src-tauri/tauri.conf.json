@@ -16,6 +16,7 @@
         "width": 1050,
         "height": 720,
         "resizable": false,
+        "maximizable": false,
         "center": true,
         "backgroundColor": "#14161A"
       }

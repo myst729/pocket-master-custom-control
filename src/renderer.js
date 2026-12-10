@@ -40,6 +40,9 @@ const el = {
   logCard: document.getElementById("logCard"),
   logBtn: document.getElementById("logBtn"),
   clearLogBtn: document.getElementById("clearLogBtn"),
+  cmdForm: document.getElementById("cmdForm"),
+  cmdInput: document.getElementById("cmdInput"),
+  cmdSendBtn: document.getElementById("cmdSendBtn"),
   verboseBtn: document.getElementById("verboseBtn"),
   helpBtn: document.getElementById("helpBtn"),
   helpModal: document.getElementById("helpModal"),
@@ -160,7 +163,9 @@ function setVerboseState(value) {
 
 setVerboseState(false);
 
-// DevTools 调试入口：只挂一个对象，且不可枚举、不可覆写、自身冻结。
+// 命令框底层入口：只挂一个对象，且不可枚举、不可覆写、自身冻结。
+// 日志区的命令输入框调用这里的 send()，sleep 成功后的暂停逻辑也集中在此。
+// 也可以通过 DevTools 调用：
 //   await window.__pocketDebug.send('factory')
 //   await window.__pocketDebug.send('verbose', { on: true })
 //   await window.__pocketDebug.send('emulate')             // 切换按键模拟（未配对时打日志+推进状态）
@@ -204,6 +209,84 @@ Object.defineProperty(window, "__pocketDebug", {
   writable: false,
   configurable: false,
 });
+
+// ---------------- 日志区命令框 ----------------
+// 三种写法：命令名（help）、命令名 + on/off（verbose on）、JSON（含完整请求对象）。
+// 解析后统一走 __pocketDebug.send()；收发的原始行由会话层写入日志，这里只补错误提示。
+const cmdHistory = [];
+const CMD_HISTORY_MAX = 50;
+let cmdHistoryIndex = 0;
+
+function parseCommand(raw) {
+  const text = raw.trim();
+  if (!text) throw new Error("请输入命令");
+  if (text.startsWith("{")) {
+    const req = JSON.parse(text);
+    if (!req || typeof req !== "object" || typeof req.cmd !== "string")
+      throw new Error('JSON 请求必须包含字符串 "cmd" 字段');
+    return [req];
+  }
+  const match = text.match(/^([a-zA-Z][\w-]*)\s*(.*)$/s);
+  if (!match) throw new Error("无法识别命令，输入 help 查看全部命令");
+  const cmd = match[1];
+  const rest = match[2].trim();
+  if (!rest) return [cmd];
+  if (/^(on|off|true|false)$/i.test(rest))
+    return [cmd, { on: /^(on|true)$/i.test(rest) }];
+  if (rest.startsWith("{")) {
+    const extra = JSON.parse(rest);
+    if (!extra || typeof extra !== "object" || Array.isArray(extra))
+      throw new Error("附加字段必须是 JSON 对象");
+    return [cmd, extra];
+  }
+  throw new Error("附加参数只支持 on/off 或 JSON 对象");
+}
+
+// 界面命令工具的总开关：只在上位机内存里，绝不发给 ESP32-C3。
+// 必须先在命令框输入 debug 才能使用；DevTools 直接调 __pocketDebug.send() 不受此限制。
+let debugEnabled = false;
+
+async function sendCommand() {
+  const raw = el.cmdInput.value;
+  let args;
+  try {
+    args = parseCommand(raw);
+  } catch (err) {
+    log(debugEnabled ? `命令格式错误：${err.message}` : "无效指令", "err");
+    return;
+  }
+
+  const line = raw.trim();
+  if (cmdHistory[cmdHistory.length - 1] !== line) {
+    cmdHistory.push(line);
+    if (cmdHistory.length > CMD_HISTORY_MAX) cmdHistory.shift();
+  }
+  cmdHistoryIndex = cmdHistory.length;
+  el.cmdInput.value = "";
+
+  const cmd = typeof args[0] === "string" ? args[0] : args[0]?.cmd;
+  if (cmd === "debug") {
+    const extra = args.length > 1 ? args[1] : null;
+    debugEnabled =
+      extra && typeof extra.on === "boolean" ? extra.on : !debugEnabled;
+    log(debugEnabled ? "命令工具已开启" : "命令工具已关闭", "info");
+    return;
+  }
+  if (!debugEnabled) {
+    log("无效指令", "err");
+    return;
+  }
+
+  el.cmdSendBtn.disabled = true;
+  try {
+    const res = await window.__pocketDebug.send(...args);
+    if (res && res.ok === false) log(`命令失败：${res.error || "未知错误"}`, "err");
+  } catch (err) {
+    log(`命令发送失败：${err.message || err}`, "err");
+  } finally {
+    setConfigEnabled(connected);
+  }
+}
 
 setLogEnabled(logOn);
 renderLogBuffer();
@@ -526,6 +609,8 @@ function setConfigEnabled(value) {
     el.forgetBtn,
     el.saveBtn,
     el.verboseBtn,
+    el.cmdInput,
+    el.cmdSendBtn,
   ])
     b.disabled = !value;
   for (const row of rows) {
@@ -1182,6 +1267,19 @@ el.clearLogBtn.addEventListener("click", () => {
   el.log.replaceChildren();
 });
 el.verboseBtn.addEventListener("click", doSetVerbose);
+el.cmdForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  sendCommand();
+});
+el.cmdInput.addEventListener("keydown", (e) => {
+  if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+  e.preventDefault();
+  if (!cmdHistory.length) return;
+  if (e.key === "ArrowUp" && cmdHistoryIndex > 0) cmdHistoryIndex--;
+  else if (e.key === "ArrowDown" && cmdHistoryIndex < cmdHistory.length - 1) cmdHistoryIndex++;
+  else if (e.key === "ArrowDown") cmdHistoryIndex = cmdHistory.length;
+  el.cmdInput.value = cmdHistory[cmdHistoryIndex] || "";
+});
 el.logBtn.addEventListener("click", () => setLogEnabled(!logOn));
 el.connBtn.addEventListener("click", toggleConnection);
 el.portBtn.addEventListener("click", connectByUserGesture);

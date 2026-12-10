@@ -304,9 +304,10 @@ namespace ConfigSerial
         return;
       }
 
-      // 调试辅助：列出全部串口命令的用法与用途。UI 不暴露入口，仅通过
-      // DevTools 的 window.__pocketDebug.send("help") 调用；固件本身不限制来源。
-      // text 是一段可直接打印的多行文本，方便在控制台阅读。
+      // 调试辅助：列出全部串口命令的用法与用途
+      // 上位机无独立按钮，普通用户通过日志区命令框输入 `help` 即可。
+      // 开发者也可通过 DevTools 调用 `window.__pocketDebug.send("help")` 方法。
+      // text 是一段可直接打印的多行文本，方便在日志区 / 控制台阅读。
       if (strcmp(cmd, "help") == 0)
       {
         static const char kHelpText[] =

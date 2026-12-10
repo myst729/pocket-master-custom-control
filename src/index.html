@@ -22,8 +22,8 @@
         <span id="statusDot" class="dot"></span>
         <span id="statusText">正在查找设备…</span>
         <span class="spacer"></span>
-        <a class="ghost" href="https://github.com/myst729/pocket-master-custom-control/releases/latest"
-          target="_blank" rel="noopener noreferrer" title="前往 GitHub 下载最新版固件与桌面工具">下载</a>
+        <a class="ghost" href="https://github.com/myst729/pocket-master-custom-control/releases/latest" target="_blank"
+          rel="noopener noreferrer" title="前往 GitHub 下载最新版固件与桌面工具">下载</a>
         <button id="helpBtn" class="ghost" title="阅读用户手册">手册</button>
         <button id="logBtn" class="ghost" title="显示/隐藏日志">日志</button>
         <button id="connBtn" class="ghost" disabled title="正在查找设备…">连接设备</button>
@@ -88,6 +88,11 @@
         <button id="clearLogBtn" class="ghost" title="清空日志">清空</button>
       </div>
       <pre id="log"></pre>
+      <!-- 命令框：14 条协议命令均可在此发送，回车执行，↑↓ 翻历史 -->
+      <form id="cmdForm" class="cmd-bar" autocomplete="off">
+        <input id="cmdInput" type="text" spellcheck="false" />
+        <button id="cmdSendBtn" class="ghost" type="submit">发送</button>
+      </form>
     </section>
   </main>
 
@@ -138,7 +143,7 @@
       <div class="row help-head">
         <h2>Pocket Master Custom Control 用户手册</h2>
         <span class="spacer"></span>
-        <button id="helpCloseBtn" class="icon-close" aria-label="关闭" title="关闭">×</button>
+        <button id="helpCloseBtn" class="help-close" type="button">关闭</button>
       </div>
       <div class="help-main">
         <nav id="helpToc" class="help-toc" aria-label="用户手册目录"></nav>

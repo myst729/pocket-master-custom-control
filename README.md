@@ -20,7 +20,8 @@
 - [3. 生效时机](#3-生效时机)
 - [4. 命令一览](#4-命令一览)
   - [4.1 错误含义](#41-错误含义)
-  - [4.2 DevTools 调试入口](#42-devtools-调试入口)
+  - [4.2 日志区命令框](#42-日志区命令框)
+  - [4.3 开发者入口（DevTools）](#43-开发者入口devtools)
 - [5. 请求 / 响应示例](#5-请求--响应示例)
   - [5.1 ping](#51-ping)
   - [5.2 get](#52-get)
@@ -150,30 +151,30 @@
 - `set` / `reset` 只写 NVS，**不立即改变当前运行时行为**；上位机在保存/恢复默认成功后自动发 `{"cmd":"reload"}`，固件重新从 NVS 载入按键表，立即生效；
 - `reload` 不重启、不重新建连，串口保持连接；`reboot` 命令仍保留，供以后需要完整重启的场景使用；
 - 清除已学习的蓝牙对端地址：上位机“清除配对信息”按钮发送 `{"cmd":"forget"}`，固件调用 `BlePeer::clearAddress()` 清除 NVS 中的 `blecfg/addr`，回包后立即重启，之后按名称重新搜索 Pocket Master。该命令**不改动按键配置**。
-- 恢复出厂：`{"cmd":"factory"}` 会同时清除已学习地址、把默认按键表写回 NVS、关闭演出模式，重启后全部生效。当前上位机 UI 未暴露该按钮，仅保留协议支持。
+- 恢复出厂：`{"cmd":"factory"}` 会同时清除已学习地址、把默认按键表写回 NVS、关闭演出模式，重启后全部生效。上位机无独立按钮，可在日志区命令框输入 `factory` 执行。
 
 ---
 
 ## 4. 命令一览
 
-上行（上位机 → 设备），`cmd` 字段为命令名。「UI 入口」列标为**仅 DevTools** 的命令没有界面按钮，需在浏览器控制台用 `window.__pocketDebug.send()` 调用（见 [4.2 节](#42-devtools-调试入口)）。
+上行（上位机 → 设备），`cmd` 字段为命令名。「入口」列标为**命令框 / DevTools** 的命令没有独立按钮：普通用户在日志区底部的命令框输入即可（见 [4.2 节](#42-日志区命令框)），开发者也可以在 DevTools 控制台调用（见 [4.3 节](#43-开发者入口devtools)）。
 
-| cmd       | 额外字段                        | 说明                                                               | UI 入口                                         |
-| --------- | ------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------- |
-| `ping`    | 无                              | 探测设备是否在线                                                   | 自动（连接探测）                                |
-| `get`     | 无                              | 读取当前全部配置                                                   | 「读取配置」按钮                                |
-| `set`     | `key`, `cc`, `value`, `channel` | 修改单个按键                                                       | 「保存修改」按钮                                |
-| `reset`   | 无                              | 按键配置恢复出厂默认值（写 NVS）                                   | 「恢复默认」按钮                                |
-| `reload`  | 无                              | 重新载入 NVS 按键表，立即生效（不重启、不断连）                    | 自动（保存 / 恢复默认后）                       |
-| `forget`  | 无                              | 忘记已学习蓝牙地址并重启（按键配置不变）                           | 「清除配对信息」按钮                            |
-| `verbose` | `on` (bool)                     | 运行时开关蓝牙扫描详细日志，不重启、不写 NVS                       | 「详细日志」按钮                                |
-| `factory` | 无                              | 恢复出厂：清除学习地址 + 恢复默认按键表 + 关闭演出模式，重启后生效 | **仅 DevTools**（[5.7](#57-factory)）           |
-| `reboot`  | 无                              | 纯重启，保留用于需要完整重启的场景（不清 NVS）                     | **仅 DevTools**（[5.8](#58-reboot)）            |
-| `emulate` | `on` (bool)，可省略             | 运行时开关按键模拟：未配对时打日志并推进状态；不传 `on` 则取反     | **仅 DevTools**（[5.10](#510-emulate按键模拟)） |
-| `live`    | `on` (bool)，可省略             | 开关演出模式：禁止空闲休眠、蓝灯呼吸；写 NVS；不传 `on` 则取反     | **仅 DevTools**（[5.11](#511-live演出模式)）    |
-| `power`   | 无                              | 调试：读取电池电压（mV）与电量百分比，不写 NVS                     | **仅 DevTools**（[5.12](#512-power电池状态)）   |
-| `sleep`   | 无                              | 调试：强制立即进入休眠，按键唤醒后重启；绕过空闲/充电判断          | **仅 DevTools**（[5.13](#513-sleep强制休眠)）   |
-| `help`    | 无                              | 列出全部命令的用法与用途，固件返回多行文本；不改变任何状态         | **仅 DevTools**（[5.14](#514-help命令帮助)）    |
+| cmd       | 额外字段                        | 说明                                                                       | 入口                                              |
+| --------- | ------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------- |
+| `ping`    | 无                              | 探测设备是否在线                                                           | 自动（连接探测）                                  |
+| `get`     | 无                              | 读取当前全部配置                                                           | 「读取配置」按钮                                  |
+| `set`     | `key`, `cc`, `value`, `channel` | 修改单个按键                                                               | 「保存修改」按钮                                  |
+| `reset`   | 无                              | 按键配置恢复出厂默认值（写 NVS）                                           | 「恢复默认」按钮                                  |
+| `reload`  | 无                              | 重新载入 NVS 按键表，立即生效（不重启、不断连）                            | 自动（保存 / 恢复默认后）                         |
+| `forget`  | 无                              | 忘记已学习蓝牙地址并重启（按键配置不变）                                   | 「清除配对信息」按钮                              |
+| `verbose` | `on` (bool)                     | 运行时开关蓝牙扫描详细日志，不重启、不写 NVS                               | 「详细日志」按钮                                  |
+| `factory` | 无                              | 恢复出厂：清除学习地址 + 恢复默认按键表 + 关闭演出模式，重启后生效         | 命令框 / DevTools（[5.7](#57-factory)）           |
+| `reboot`  | 无                              | 纯重启，保留用于需要完整重启的场景（不清 NVS）                             | 命令框 / DevTools（[5.8](#58-reboot)）            |
+| `emulate` | `on` (bool)，可省略             | 运行时开关按键模拟：未配对时打日志并推进状态；不传 `on` 则取反             | 命令框 / DevTools（[5.10](#510-emulate按键模拟)） |
+| `live`    | `on` (bool)，可省略             | 开关演出模式：禁止空闲休眠、蓝灯呼吸；写 NVS；不传 `on` 则取反             | 命令框 / DevTools（[5.11](#511-live演出模式)）    |
+| `power`   | 无                              | 调试：读取电池电压（mV）与电量百分比，不写 NVS                             | 命令框 / DevTools（[5.12](#512-power电池状态)）   |
+| `sleep`   | 无                              | 调试：强制立即进入休眠，按键唤醒后重启；绕过空闲/充电判断                  | 命令框 / DevTools（[5.13](#513-sleep强制休眠)）   |
+| `help`    | 无                              | 返回全部命令的用法（多行文本）；三端界面的命令框都显示完整清单；不改变状态 | 命令框 / DevTools（[5.14](#514-help命令帮助)）    |
 
 下行（设备 → 上位机），每条响应都是一个 JSON 对象，含 `ok` 字段：
 
@@ -195,19 +196,40 @@
 
 > 以上除 `invalid json` / `missing cmd` 外，`cmd` 字段都会原样回传。
 
-### 4.2 DevTools 调试入口
+### 4.2 日志区命令框
 
-UI 未暴露的命令（如 `factory`、`reboot`、`live`、`power`、`sleep`、`help`）可在浏览器 / Electron 的 DevTools 控制台直接发送：
+点击右上角「日志」展开日志区，底部有一行命令框。所有 14 条协议命令都能在这里发送——包括没有独立按钮的 `factory`、`reboot`、`emulate`、`live`、`power`、`sleep`、`help`。命令需设备连接后才可用，回车发送，↑↓ 翻历史。
+
+**首次使用要先解锁**：在命令框输入 `debug` 并回车，日志提示「命令工具已开启」后才能发命令；`debug off` 可关闭，`debug` 单独输入则取反。
+
+支持的输入形式：
+
+```text
+help                                  命令名，等价于 {"cmd":"help"}
+verbose on                            布尔开关，等价于 {"cmd":"verbose","on":true}
+emulate on / emulate off              同上；不写 on/off 则由设备取反
+{"cmd":"set","key":1,"cc":24,"value":0,"channel":1}   完整 JSON 请求，原样发送
+```
+
+也可以写 `verbose {"on":true}`，即在命令名后跟一个 JSON 对象作为附加字段。输入 `help` 会列出全部 14 条命令的用法——各端界面的命令框都直接显示固件返回的完整清单，不做裁剪。
+
+收发原始行由会话层写入日志，命令框只额外显示格式错误和失败原因；`sleep` 命令回包后上位机会自动进入暂停态，避免扫描端口时把刚休眠的设备唤醒。桌面版（Electron / Tauri）与 Avalonia 版的命令框用法完全相同。
+
+### 4.3 开发者入口（DevTools）
+
+开发者也可以在浏览器 / Electron 的 DevTools 控制台直接调用同一个底层入口，适合脚本化或排查问题：
 
 ```js
 await window.__pocketDebug.send("factory");
 await window.__pocketDebug.send("reboot");
 await window.__pocketDebug.send("verbose", { on: true });
 await window.__pocketDebug.send("emulate"); // 切换按键模拟
+await window.__pocketDebug.send("emulate", { on: true });
 await window.__pocketDebug.send("live"); // 切换演出模式（禁止空闲休眠）
+await window.__pocketDebug.send("live", { on: true });
 await window.__pocketDebug.send("power"); // 读取电池电压与电量
 await window.__pocketDebug.send("sleep"); // 强制立即休眠，按实体键唤醒
-await window.__pocketDebug.send("help"); // 列出全部命令的用法与用途
+await window.__pocketDebug.send("help"); // 列出全部命令（含调试命令）的用法与用途
 await window.__pocketDebug.send({
   cmd: "set",
   key: 1,
@@ -217,18 +239,19 @@ await window.__pocketDebug.send({
 });
 ```
 
-`send()` 返回设备应答的 Promise，默认超时由会话层决定，也可传第三个参数覆盖：`send('get', undefined, 5000)`。
+`send()` 返回设备应答的 Promise，默认超时由会话层决定，也可传第三个参数覆盖：`send('get', undefined, 5000)`。日志区的命令框底层也走这个入口，`sleep` 后的暂停逻辑同样生效。
+
 上位机一共向 `window` 挂了 5 个对象，均以 `__pocket` 开头、用 `Object.defineProperty` 创建（`enumerable: false`、`writable: false`、`configurable: false`，值已冻结），避免被意外改写：
 
-| 变量                | 作用                                   |
-| ------------------- | -------------------------------------- |
-| `__pocketProtocol`  | 协议层：命令构造、响应解析、CC 映射    |
-| `__pocketClient`    | 会话层工厂 `createClient()`            |
-| `__pocketTransport` | 传输层工厂                             |
-| `__pocketHelp`      | 内置用户手册的 HTML 字符串             |
-| `__pocketDebug`     | 本节的调试入口，只含 `send()` 一个方法 |
+| 变量                | 作用                                                 |
+| ------------------- | ---------------------------------------------------- |
+| `__pocketProtocol`  | 协议层：命令构造、响应解析、CC 映射                  |
+| `__pocketClient`    | 会话层工厂 `createClient()`                          |
+| `__pocketTransport` | 传输层工厂                                           |
+| `__pocketHelp`      | 内置用户手册的 HTML 字符串                           |
+| `__pocketDebug`     | 命令框 / DevTools 的底层入口，只含 `send()` 一个方法 |
 
-前四个是各模块之间传递依赖用的，不暴露 `api` 实例；`__pocketDebug` 也不暴露 `api`，日志开关直接用右上角的“日志”按钮。
+各模块之间通过这些对象传递依赖，均不暴露 `api` 实例；普通用户直接使用界面上的「日志」命令框即可。
 
 ---
 
@@ -368,7 +391,7 @@ await window.__pocketDebug.send({
 { "ok": true, "cmd": "factory" }
 ```
 
-重启后按名称重新搜索，按键表回到默认值，演出模式关闭（蓝灯不再呼吸）。当前上位机 UI 未暴露此命令，可通过串口直接发送。**注意**：硬件上 FUNCTION 键（GPIO5）长按 3 秒**只清配对地址并重启，不恢复按键表、不关演出模式**（演出/排练中误恢复默认配置的代价太高），与 `forget` 等价而非 `factory`。完整恢复出厂只能用本命令，详见[固件 README 的「配对与运行状态」](esp32c3-sketch/README.md#6-配对与运行状态)。
+重启后按名称重新搜索，按键表回到默认值，演出模式关闭（蓝灯不再呼吸）。上位机无独立按钮，在日志区命令框输入 `factory` 即可发送，开发者也可以用 `await window.__pocketDebug.send("factory")`（见 [4.3 节](#43-开发者入口devtools)）。**注意**：硬件上 FUNCTION 键（GPIO5）长按 3 秒**只清配对地址并重启，不恢复按键表、不关演出模式**（演出/排练中误恢复默认配置的代价太高），与 `forget` 等价而非 `factory`。完整恢复出厂只能用本命令，详见[固件 README 的「配对与运行状态」](esp32c3-sketch/README.md#6-配对与运行状态)。
 
 ### 5.8 reboot
 
@@ -384,7 +407,7 @@ await window.__pocketDebug.send({
 { "ok": true, "cmd": "reboot" }
 ```
 
-与 `forget` / `factory` 的区别：`reboot` **不清除任何 NVS 数据**；按键配置的即时生效已由 `reload` 负责。
+与 `forget` / `factory` 的区别：`reboot` **不清除任何 NVS 数据**；按键配置的即时生效已由 `reload` 负责。无独立按钮，可在日志区命令框输入 `reboot`，开发者也可用 `await window.__pocketDebug.send("reboot")`。
 
 ### 5.9 verbose
 
@@ -404,11 +427,11 @@ await window.__pocketDebug.send({
 
 ### 5.10 emulate（按键模拟）
 
-UI 未暴露此开关，通过 DevTools 发送（详见 [4.2 节](#42-devtools-调试入口)）：
+无独立按钮，在日志区命令框发送（详见 [4.2 节](#42-日志区命令框)），开发者也可以在 DevTools 调用（见 [4.3 节](#43-开发者入口devtools)）：
 
-```js
-await window.__pocketDebug.send("emulate"); // 取反切换
-await window.__pocketDebug.send("emulate", { on: true }); // 显式打开
+```text
+emulate          // 取反切换；DevTools: await window.__pocketDebug.send("emulate")
+emulate on       // 显式打开；emulate off 关闭；DevTools: await window.__pocketDebug.send("emulate", { on: true })
 ```
 
 响应：
@@ -426,11 +449,11 @@ await window.__pocketDebug.send("emulate", { on: true }); // 显式打开
 
 ### 5.11 live（演出模式）
 
-**舞台演出时禁止设备进入空闲休眠**，避免演出中途设备休眠、按键唤醒后还要重新蓝牙配对，造成演出中断。UI 未暴露入口，通过 DevTools 发送（详见 [4.2 节](#42-devtools-调试入口)）：
+**舞台演出时禁止设备进入空闲休眠**，避免演出中途设备休眠、按键唤醒后还要重新蓝牙配对，造成演出中断。无独立按钮，在日志区命令框发送（详见 [4.2 节](#42-日志区命令框)），开发者也可以在 DevTools 调用（见 [4.3 节](#43-开发者入口devtools)）：
 
-```js
-await window.__pocketDebug.send("live"); // 取反切换
-await window.__pocketDebug.send("live", { on: true }); // 显式打开
+```text
+live          // 取反切换；DevTools: await window.__pocketDebug.send("live")
+live on       // 显式打开；live off 关闭；DevTools: await window.__pocketDebug.send("live", { on: true })
 ```
 
 响应：
@@ -449,10 +472,10 @@ await window.__pocketDebug.send("live", { on: true }); // 显式打开
 
 ### 5.12 power（电池状态）
 
-仅用于调试，UI 未暴露入口，通过 DevTools 发送：
+仅用于调试，在日志区命令框输入 `power` 即可（见 [4.2 节](#42-日志区命令框)），开发者也可以用 `await window.__pocketDebug.send("power")`：
 
-```js
-await window.__pocketDebug.send("power");
+```text
+power
 ```
 
 响应：
@@ -469,10 +492,10 @@ await window.__pocketDebug.send("power");
 
 ### 5.13 sleep（强制休眠）
 
-仅用于调试，UI 未暴露入口，通过 DevTools 发送：
+仅用于调试，在日志区命令框输入 `sleep` 即可（见 [4.2 节](#42-日志区命令框)），开发者也可以用 `await window.__pocketDebug.send("sleep")`：
 
-```js
-await window.__pocketDebug.send("sleep");
+```text
+sleep
 ```
 
 响应（**先回包再休眠**）：
@@ -492,11 +515,10 @@ await window.__pocketDebug.send("sleep");
 
 ### 5.14 help（命令帮助）
 
-忘记某个命令怎么用时，让设备自己列出来。UI 没有入口，仅通过 DevTools 发送：
+忘记某个命令怎么用时，让设备自己列出来。在日志区命令框输入 `help`，设备返回的多行文本会直接写进日志（见 [4.2 节](#42-日志区命令框)）；开发者也可以用 `await window.__pocketDebug.send("help")` 拿到包含 `text` 字段的响应对象（见 [4.3 节](#43-开发者入口devtools)）：
 
-```js
-const res = await window.__pocketDebug.send("help");
-console.log(res.text); // 多行文本，含每个命令的用法与用途
+```text
+help
 ```
 
 应答中的 `text` 是一段多行文本，每条命令都给出可直接复制的 JSON 示例、参数含义和取值范围（省略号处为其余命令）：
@@ -505,11 +527,11 @@ console.log(res.text); // 多行文本，含每个命令的用法与用途
 {
   "ok": true,
   "cmd": "help",
-  "text": "串口配置协议：每行一个 JSON 对象，必含字符串字段 cmd。\n调用：DevTools 用 window.__pocketDebug.send(\"命令\", {参数})；串口助手直接发 {\"cmd\":\"命令\",...参数} 加回车。\n...\n【按键配置】写 NVS，需再发 reload 才即时生效\n  {\"cmd\":\"set\",\"key\":1,\"cc\":24,\"value\":0,\"channel\":1}\n      改单个按键；4 个参数全部必填：\n        key=键号 1..8   cc=CC 号 0..127 或 255=禁用\n        value=发送值 0..127 或 254=循环/255=切换   channel=MIDI 通道 1..16\n..."
+  "text": "串口配置协议：每行一个 JSON 对象，必含字符串字段 cmd。\n调用：上位机日志区命令框输入 命令 [参数]，或 DevTools 用 window.__pocketDebug.send(\"命令\", {参数})；串口助手直接发 {\"cmd\":\"命令\",...参数} 加回车。\n...\n【按键配置】写 NVS，需再发 reload 才即时生效\n  {\"cmd\":\"set\",\"key\":1,\"cc\":24,\"value\":0,\"channel\":1}\n      改单个按键；4 个参数全部必填：\n        key=键号 1..8   cc=CC 号 0..127 或 255=禁用\n        value=发送值 0..127 或 254=循环/255=切换   channel=MIDI 通道 1..16\n..."
 }
 ```
 
-在控制台里 `console.log(res.text)` 打印出来，是一份按「查询 / 按键配置 / 运行时开关 / 维护」分组的清单，每行命令都带完整 JSON 示例，不用再猜字段怎么传。
+固件返回的 `text` 是**完整清单**，按「查询 / 按键配置 / 运行时开关 / 维护」分组，每行命令都带完整 JSON 示例，不用再猜字段怎么传。这份全集在 DevTools（`res.text`）、串口助手，以及三端界面的命令框里都能原样看到——界面命令框不做任何裁剪。
 
 `help` 只读，不改 NVS、不改运行时状态、不重启。命令清单写在固件里，所以帮助内容始终与实际支持的命令一致；新增 / 调整命令时只需改固件的 `config_serial.cpp`。
 
@@ -573,7 +595,7 @@ console.log(res.text); // 多行文本，含每个命令的用法与用途
 
 - 右上角“日志”可打开收发记录（默认关闭）；面板关闭时仍会在内存里保留最近 300 行，打开后一次性回填，方便回看故障发生前的日志。“清空”按钮会同时清掉缓冲。
 - “清空”左侧的“详细日志”按钮可**在运行时**开关固件的蓝牙扫描日志，无需重刷固件，排查完关掉即可；它控制的是串口上的流量，前端缓冲不受影响。
-- 未配对时按键会在日志里打印一行青色的 `[按键] KEYn → CCx = v (CHc)`（禁用键为 `[按键] KEYn → 禁用，未发送`）；配合 DevTools 的 `emulate` 开关（见 [5.10 节](#510-emulate按键模拟)）可在不接 Pocket Master 的情况下验证循环 / 切换序列。
+- 未配对时按键会在日志里打印一行青色的 `[按键] KEYn → CCx = v (CHc)`（禁用键为 `[按键] KEYn → 禁用，未发送`）；配合 `emulate` 开关（日志区命令框或 DevTools，见 [5.10 节](#510-emulate按键模拟)）可在不接 Pocket Master 的情况下验证循环 / 切换序列。
 
 ### 6.4 Tauri 版实现差异
 

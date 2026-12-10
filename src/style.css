@@ -629,7 +629,7 @@ tr.changed td:first-child {
 .log-card {
   display: grid;
   flex: 1 0 300px;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
 }
 
@@ -663,6 +663,23 @@ tr.changed td:first-child {
 
 .log-line.err {
   color: var(--err);
+}
+
+/* 日志区命令框：与上方日志共用卡片，输入框随卡片横向撑满 */
+.cmd-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cmd-bar input {
+  flex: 1;
+  min-width: 0;
+  font: 12px/1.6 Consolas, "Courier New", monospace;
+}
+
+.cmd-bar button {
+  flex: 0 0 auto;
 }
 
 /* 固件日志按来源分色：版本醒目、存储/电源/蓝牙/串口各一色 */
@@ -791,19 +808,16 @@ tr.changed td:first-child {
   color: var(--accent);
 }
 
-/* 帮助弹窗右上角关闭按钮：圆形带边框的叉叉 */
-button.icon-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
+/* 帮助弹窗右上角关闭按钮：与 Avalonia 版一致的圆角胶囊「关闭」按钮 */
+button.help-close {
+  padding: 6px 12px;
   border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: 14px;
   background: transparent;
-  font-size: 20px;
-  line-height: 1;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
 }
 
 .help-body {
