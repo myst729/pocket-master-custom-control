@@ -137,7 +137,7 @@ arduino-cli compile --fqbn "esp32:esp32:AirM2M_CORE_ESP32C3:UploadSpeed=921600,C
 
 ## 5. 串口配置协议（手动调试用）
 
-USB 串口为 115200 8N1，每行一个 JSON，以 `\n` 结束。配置通常由配套上位机（Web / Electron 版）自动完成，手动调试可直接在串口监视器里发：
+USB 串口为 115200 8N1，每行一个 JSON，以 `\n` 结束。配置通常由配套的 Web 上位机自动完成，手动调试可直接在串口监视器里发：
 
 ```json
 {"cmd":"ping"}

@@ -13,7 +13,7 @@ const path = require("path");
 const crypto = require("crypto");
 const esbuild = require("esbuild");
 
-const dist = process.argv.slice(2)[0] || "dist-web";
+const dist = process.argv.slice(2)[0] || "docs";
 
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(ROOT, dist.trim());
@@ -94,7 +94,6 @@ const cssBuf = Buffer.from(
 
 // 图标：构建时内联进 HTML。SVG 本身就是文本，data URI 比单独发一个带 hash 的文件
 // 更省事（少一个请求，图标改了随 index.html 一起更新，无需维护 hash 文件名）。
-// Electron 走 file:// 时仍直接读 assets/icon.svg；窗口图标另由主进程的 icon.png 决定。
 const iconSvg = fs
   .readFileSync(path.join(ROOT, "src/assets/icon.svg"), "utf8")
   .trim();

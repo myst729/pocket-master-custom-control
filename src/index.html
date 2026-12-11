@@ -13,7 +13,7 @@
 <body>
   <!-- ==========================================================================
        顶栏：串口连接状态 + 断开/连接设备 + 日志开关；浏览器版才显示「选择设备」
-       「下载」是指向 GitHub latest release 的外链，复用 ghost 按钮外观
+       「下载固件」是指向 GitHub latest release 的外链，用链接样式而非按钮
        对应样式：style.css「顶栏 header」
        ========================================================================== -->
   <header>
@@ -22,10 +22,10 @@
         <span id="statusDot" class="dot"></span>
         <span id="statusText">正在查找设备…</span>
         <span class="spacer"></span>
-        <a class="ghost" href="https://github.com/myst729/pocket-master-custom-control/releases/latest" target="_blank"
-          rel="noopener noreferrer" title="前往 GitHub 下载最新版固件与桌面工具">下载</a>
-        <button id="helpBtn" class="ghost" title="阅读用户手册">手册</button>
-        <button id="logBtn" class="ghost" title="显示/隐藏日志">日志</button>
+        <a class="bar-link" href="https://github.com/myst729/pocket-master-custom-control/releases/latest"
+          target="_blank" rel="noopener noreferrer" title="前往 GitHub 下载最新版固件">下载固件</a>
+        <button id="helpBtn" class="ghost" title="阅读用户手册">用户手册</button>
+        <button id="logBtn" class="ghost" title="显示/隐藏日志">串口日志</button>
         <button id="connBtn" class="ghost" disabled title="正在查找设备…">连接设备</button>
         <button id="portBtn" class="ghost" hidden title="授权端口访问以便连接设备">选择设备</button>
       </div>
@@ -40,10 +40,7 @@
     <!-- 标题区：h1 本身即源码入口，点击在新标签页打开 GitHub 仓库；
          旁边的“?”在未连接时显示，点击可重看三步引导 -->
     <div class="page-title">
-      <h1>
-        <a href="https://github.com/myst729/pocket-master-custom-control" target="_blank" rel="noopener noreferrer"
-          title="查看 GitHub 项目">Pocket Master Custom Control</a>
-      </h1>
+      <h1>Pocket Master Custom Control</h1>
       <div id="startTip" class="start-tip-wrap">
         <button class="tip-trigger" type="button" aria-label="重看上手引导" title="重看上手引导">?</button>
       </div>

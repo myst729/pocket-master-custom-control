@@ -57,6 +57,8 @@
     let heartbeatTimer = null;
     let heartbeatFails = 0;
     let opChain = Promise.resolve(); // 端口操作串行化：同一时刻只能有一个流程操作串口
+    let currentPortId = null; // 当前会话占用的端口 id，用于识别“又选了同一台”
+    let sessionInfo = null; // 当前会话的连接信息，选到同一台时直接复用，不再断开重连
 
     // 串口是独占资源：后台自动扫描（autoconnect）与用户手选（choosePort）必须串行，
     // 否则后台扫描会在用户探测的窗口里把端口关掉，导致误判“非目标设备”。
@@ -85,14 +87,20 @@
     });
     transport.onError((msg) => emit("error", msg));
     transport.onClose(() => {
+      // 用户正在系统选择框里操作：绝不能清理当前会话。
+      // 浏览器弹框期间可能把已打开的端口报成 disconnect，若此时 closeSession，
+      // 用户点“取消”后会话已被作废、心跳也停了，已连设备就等于被断开。
+      if (choosing) return;
       closeSession("串口已断开");
-      if (!autoConnecting && !choosing) emit("closed"); // 探测过程中的开关端口不算断开
+      if (!autoConnecting) emit("closed"); // 探测过程中的开关端口不算断开
     });
 
     // 清理会话状态（不主动关端口）
     function closeSession(reason) {
       stopHeartbeat();
       activeSession = false;
+      currentPortId = null;
+      sessionInfo = null;
       if (pending) {
         clearTimeout(pending.timer);
         pending.reject(new Error(reason || "串口已关闭"));
@@ -161,6 +169,7 @@
     function startHeartbeat() {
       stopHeartbeat();
       heartbeatTimer = setInterval(async () => {
+        if (choosing) return; // 用户正在选设备：选择框可能阻塞读写，期间的超时不算掉线
         if (pending) return; // 有命令在途时跳过本次心跳
 
         let ok = false;
@@ -241,14 +250,15 @@
             try {
               const res = await probe(p.id);
               activeSession = true;
-              startHeartbeat();
-              return {
-                ok: true,
+              currentPortId = p.id;
+              sessionInfo = {
                 path: p.label || p.id,
                 product: res.product || "",
                 version: res.version || "",
                 verbose: res.verbose === true,
               };
+              startHeartbeat();
+              return Object.assign({ ok: true }, sessionInfo);
             } catch (_) {
               await closePort();
             }
@@ -264,10 +274,17 @@
 
     // 需要用户手势的平台（Web Serial）：弹出系统设备选择框并连接。
     // requestPort() 必须在 click 调用栈里执行，所以不能放进 exclusive 里等待。
-    // 已连接时同样允许调用：用于电脑上插了多个设备时手动切换，probe() 内部会先关闭旧端口。
+    // 已连接时允许调用以切换到另一台设备；但取消、选到同一台、选择失败时
+    // 都保持原连接不变，只有确实选中了新设备才关闭旧端口。
     async function choosePort() {
       if (typeof transport.requestPort !== "function")
         return { ok: false, reason: "unsupported" };
+
+      // 弹框会阻塞串口读写，心跳 ping 在这段时间超时不该被判成掉线。
+      // 记下当前会话，取消后原样恢复；choosing 期间 onClose/心跳都已让路。
+      const hadSession = activeSession;
+      const hadInfo = sessionInfo;
+      stopHeartbeat();
 
       choosing = true;
       let picked;
@@ -275,6 +292,7 @@
         picked = await transport.requestPort(); // { id, label }，取消则为 null
       } catch (e) {
         choosing = false;
+        if (hadSession && activeSession) startHeartbeat();
         return {
           ok: false,
           reason: "picker-failed",
@@ -282,8 +300,16 @@
         };
       }
       if (!picked) {
+        // 取消：端口一下都没碰，恢复心跳即可，UI 会保持“已连接”显示。
         choosing = false;
+        if (hadSession && activeSession) startHeartbeat();
         return { ok: false, reason: "canceled" };
+      }
+      if (hadSession && activeSession && picked.id === currentPortId) {
+        // 又选了同一台：无需断开重连，直接复用会话信息。
+        choosing = false;
+        startHeartbeat();
+        return Object.assign({ ok: true }, hadInfo || {});
       }
 
       // 等已在进行的后台探测结束后再独占端口，避免它在探测窗口里把端口关掉。
@@ -293,16 +319,29 @@
           // probe() 里的 openPort() 会先 closePort()，所以已连接的旧会话会在此被替换。
           const res = await probe(picked.id);
           activeSession = true;
-          startHeartbeat();
-          return {
-            ok: true,
+          currentPortId = picked.id;
+          sessionInfo = {
             path: picked.label || picked.id,
             product: res.product || "",
             version: res.version || "",
             verbose: res.verbose === true,
           };
+          startHeartbeat();
+          return Object.assign({ ok: true }, sessionInfo);
         } catch (e) {
-          // 切换失败时旧会话已被 probe() 关闭，交给 UI 回到未连接并重新扫描。
+          // 只有真正选中新设备并进入探测后，旧会话才可能被关闭；
+          // 若探测前旧会话仍在（如 openPort 之前就失败），恢复它以保持连接。
+          choosing = false;
+          autoConnecting = false;
+          if (hadSession && activeSession) {
+            startHeartbeat();
+            return {
+              ok: false,
+              reason: e.code || "not-target",
+              error: e.message || String(e),
+              keptConnection: true,
+            };
+          }
           await closePort();
           return {
             ok: false,

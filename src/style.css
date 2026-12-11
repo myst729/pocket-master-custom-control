@@ -8,17 +8,21 @@
   /* 声明页面为深色，让浏览器把滚动条、下拉、焦点环等原生控件也渲染成深色 */
   color-scheme: dark;
 
-  /* 表面与文字 */
-  --bg: #14161a;
-  --header-bg: #171a20;
-  --card: #1c1f26;
-  --btn-bg: #242932;
-  --input-bg: #0f1115;
-  --line: #2b3038;
-  --text: #e6e8eb;
-  --muted: #8b93a1;
-  --dot-off: #4a505c;
+  /* 表面与文字：中性黑灰（R=G=B），不带蓝调；明度档位沿用原配色 */
+  --bg: #151515;
+  --header-bg: #1a1a1a;
+  --card: #202020;
+  --btn-bg: #292929;
+  --input-bg: #101010;
+  --line: #303030;
+  --text: #e3e3e3;
+  --muted: #939393;
+  --dot-off: #555555;
   --on-accent: #fff;
+
+  /* 手册正文：比主界面文字降一档亮度，长时间阅读不刺眼 */
+  --help-text: #c9c9c9;
+  --help-strong: #dcdcdc;
 
   /* 强调蓝：通道是唯一色源，实色 / 呼吸光晕 / 悬停淡底都从它派生 */
   --accent-rgb: 79, 140, 255;
@@ -126,21 +130,34 @@ button.ghost {
   background: transparent;
 }
 
-/* 顶栏外链（下载）：复用 ghost 按钮外观，去掉下划线 */
-a.ghost {
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  line-height: 1.4;
-  text-decoration: none;
-  cursor: pointer;
+/* 顶栏外链（下载固件）：纯链接外观，与旁边的 ghost 按钮区分 */
+.bar-link {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-color: var(--link-underline);
+  text-underline-offset: 3px;
+  transition: color 0.15s ease;
 }
 
-a.ghost:hover {
-  border-color: var(--accent);
+.bar-link::after {
+  content: " ↗";
+  font-size: 10px;
+  vertical-align: 1px;
+  color: var(--muted);
+}
+
+.bar-link:hover {
+  color: var(--link-hover);
+}
+
+.bar-link:hover::after {
+  color: var(--link-hover);
+}
+
+.bar-link:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* 右上角开关的“已打开”态（日志） */
@@ -300,8 +317,8 @@ main {
 }
 
 .page-title h1 {
-  margin: .25em 0;
-  font-size: 2em;
+  margin: 0;
+  font-size: 1.65em;
   font-weight: 600;
   letter-spacing: 0.5px;
 }
@@ -512,6 +529,15 @@ th {
   color: var(--muted);
 }
 
+/* 悬停整行淡蓝底：一眼定位当前正在操作的按键行 */
+tbody tr {
+  transition: background 0.12s ease;
+}
+
+tbody tr:hover {
+  background: var(--header-bg);
+}
+
 tr:last-child td {
   border-bottom: none;
 }
@@ -526,6 +552,20 @@ tr:last-child td {
 
 .col-val {
   width: 250px;
+}
+
+td:first-child>span:first-child {
+  display: inline-block;
+  min-width: 42px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--btn-bg);
 }
 
 td select {
@@ -628,7 +668,7 @@ tr.changed td:first-child {
    grow 撑满 main。内部 grid 两行：标题栏 auto，日志 minmax(0,1fr)。 */
 .log-card {
   display: grid;
-  flex: 1 0 300px;
+  flex: 1 0 320px;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
 }
@@ -825,6 +865,7 @@ button.help-close {
   min-width: 0;
   padding: 8px 24px 28px;
   overflow-y: auto;
+  color: var(--help-text);
   font-size: 13px;
   line-height: 1.7;
 }
@@ -837,7 +878,7 @@ button.help-close {
 .help-body h2 {
   margin: 26px 0 10px;
   padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
+  /* border-bottom: 1px solid var(--line); */
   font-size: 17px;
 }
 
@@ -863,11 +904,11 @@ button.help-close {
 .help-body hr {
   margin: 18px 0;
   border: 0;
-  border-top: 1px solid var(--line);
+  /* border-top: 1px solid var(--line); */
 }
 
 .help-body strong {
-  color: var(--text);
+  color: var(--help-strong);
   font-weight: 600;
 }
 

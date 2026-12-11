@@ -34,7 +34,7 @@
 //     {"cmd":"power"}                                      调试：读取电池电压（mV）与电量百分比
 //     {"cmd":"sleep"}                                      调试：立即进入休眠，按键唤醒后重启
 //   设备 -> 上位机
-//     {"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.5","verbose":false,"emulate":false,"live":false}
+//     {"ok":true,"cmd":"ping","product":"pocket-master-custom-control","version":"v0.2.6","verbose":false,"emulate":false,"live":false}
 //     {"ok":true,"cmd":"get","keys":[{"key":1,"cc":24,"value":0,"channel":1}, ...]}
 //     {"ok":false,"cmd":"set","error":"out of range"}
 //     {"ok":true,"cmd":"reload"}                           已重新载入按键配置
@@ -66,7 +66,7 @@
 // ============================ 灵活配置 ============================
 
 #define CONFIG_PRODUCT "pocket-master-custom-control"
-#define CONFIG_VERSION "v0.2.5"
+#define CONFIG_VERSION "v0.2.6"
 #define CONFIG_AUTHOR "Leo DENG"
 #define POCKET_MASTER_BLE "Pocket Master BLE" // Sonicake Pocket Master 广播名称，请不要更改！
 #define PEER_FALLBACK_MS 30000                // 按地址回配 30 秒超时，退回按名称搜索

@@ -1,8 +1,3 @@
-build/
-dist/
-dist-web/
-dist-electron/
+esp32c3-sketch/build/
 node_modules/
-src-tauri/target/
-out/
 *.log

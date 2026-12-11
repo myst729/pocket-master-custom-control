@@ -17,7 +17,7 @@ const {
 } = window.__pocketProtocol;
 const { VENDORS } = window.__pocketProtocol.DEVICE;
 
-// 传输层统一走 Web Serial：Electron 与浏览器都用 navigator.serial。
+// 传输层走 Web Serial（navigator.serial）。
 // 不支持（非桌面 Chrome/Edge、非安全上下文）时为 null。
 const { createTransport } = window.__pocketTransport;
 const transport = createTransport();
@@ -280,7 +280,8 @@ async function sendCommand() {
   el.cmdSendBtn.disabled = true;
   try {
     const res = await window.__pocketDebug.send(...args);
-    if (res && res.ok === false) log(`命令失败：${res.error || "未知错误"}`, "err");
+    if (res && res.ok === false)
+      log(`命令失败：${res.error || "未知错误"}`, "err");
   } catch (err) {
     log(`命令发送失败：${err.message || err}`, "err");
   } finally {
@@ -740,8 +741,7 @@ async function connectLoop() {
       if (Date.now() - searchStartedAt < NOT_FOUND_MS) {
         setStatus("busy", "正在查找设备…");
       } else if (api.requiresUserGesture) {
-        // 浏览器版：Web Serial 只能自动连“已授权过”的设备，首次需要用户手动选择。
-        // Electron 版主进程已放行权限，走 else 分支，无需按钮。
+        // Web Serial 只能自动连“已授权过”的设备，首次需要用户手动选择。
         setStatus("err", "未找到设备，请点击右上角“选择设备”");
       } else {
         setStatus("err", "未找到设备");
@@ -815,8 +815,10 @@ async function connectByUserGesture() {
       `连接失败（${reason || "unknown"}）${detail ? "：" + detail : ""}`,
       "err",
     );
-    // 只有真正进入探测流程才会关闭旧会话；选择框阶段就失败时要保持原连接。
-    const sessionClosed = !["unsupported", "picker-failed"].includes(reason);
+    // 只有真正关闭了旧会话才让 UI 进入未连接；取消、选到同一台、
+    // 选择框阶段失败、以及探测前就失败（会话层保住连接）都要维持原连接。
+    const sessionClosed =
+      !res.keptConnection && !["unsupported", "picker-failed"].includes(reason);
     if (sessionClosed) {
       if (manualDisconnect) {
         setDisconnected("", "连接已断开"); // 用户已释放串口，不再启动后台扫描
@@ -1138,7 +1140,7 @@ const GUIDE_STEPS = [
     title: "连接设备",
     desc: () =>
       api && api.requiresUserGesture
-        ? "授权端口访问，桌面版接上 USB 会自动完成授权。"
+        ? "授权端口访问，选中已接上 USB 的控制器即可完成授权。"
         : "连接控制器，首次使用请确认 USB 线已接好。",
   },
   {
@@ -1275,9 +1277,13 @@ el.cmdInput.addEventListener("keydown", (e) => {
   if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
   e.preventDefault();
   if (!cmdHistory.length) return;
-  if (e.key === "ArrowUp" && cmdHistoryIndex > 0) cmdHistoryIndex--;
-  else if (e.key === "ArrowDown" && cmdHistoryIndex < cmdHistory.length - 1) cmdHistoryIndex++;
-  else if (e.key === "ArrowDown") cmdHistoryIndex = cmdHistory.length;
+  if (e.key === "ArrowUp" && cmdHistoryIndex > 0) {
+    cmdHistoryIndex--;
+  } else if (e.key === "ArrowDown" && cmdHistoryIndex < cmdHistory.length - 1) {
+    cmdHistoryIndex++;
+  } else if (e.key === "ArrowDown") {
+    cmdHistoryIndex = cmdHistory.length;
+  }
   el.cmdInput.value = cmdHistory[cmdHistoryIndex] || "";
 });
 el.logBtn.addEventListener("click", () => setLogEnabled(!logOn));
@@ -1304,7 +1310,7 @@ if (!api) {
   log("无法使用串口：" + unsupportedReason(), "err");
   maybeAutoOpenGuide();
 } else {
-  // 浏览器版首次必须由用户手势点“选择设备”授权；Electron 版主进程已放行，按钮隐藏、启动即自动连接
+  // 首次必须由用户手势点“选择设备”授权，未授权时保持按钮可见
   el.portBtn.hidden = !api.requiresUserGesture;
   if (api.requiresUserGesture) el.portBtn.classList.add("attention");
   setDisconnected();
