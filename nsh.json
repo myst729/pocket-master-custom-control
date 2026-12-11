@@ -1,0 +1,33 @@
+{
+  "name": "Pocket Master Custom Control",
+  "id": "io.github.myst729.pocket-master-custom-control",
+  "version": "1.0.0",
+  "build": 1,
+  "appearance": "dark",
+  "theme": "./third_party/shadcn-nsh/packages/theme/theme.json",
+  "resolve": {
+    "alias": {
+      "pocket-serial": "./nsh/pocket-serial-web.ts"
+    }
+  },
+  "capabilities": {
+    "openUrl": {
+      "schemes": [
+        "https"
+      ]
+    },
+    "webview": {
+      "hosts": []
+    },
+    "clipboard": true
+  },
+  "dependencies": {
+    "shadcn-nsh": {
+      "path": "D:/Workspace/pocket-master-custom-control/third_party/shadcn-nsh"
+    },
+    "pocket-serial": {
+      "path": "ext/pocket-serial",
+      "targets": ["windows", "macos", "linux"]
+    }
+  }
+}

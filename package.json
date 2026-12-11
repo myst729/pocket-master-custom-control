@@ -3,26 +3,20 @@
   "version": "0.1.0",
   "description": "ESP32-C3 Bluetooth MIDI Control for Sonicake Pocket Master",
   "author": "Leo Deng",
-  "main": "src/electron.js",
   "license": "MIT",
   "private": true,
   "scripts": {
-    "dev": "npm run dev:web",
-    "dev:web": "npm run build:help && node scripts/dev-server.js",
-    "dev:electron": "npm run build:help && electron .",
-    "dev:tauri": "tauri dev",
-    "build": "npm run build:web",
-    "build:web": "npm run build:help && node scripts/build-web.js",
-    "build:electron": "npm run build:help && electron-builder",
-    "build:tauri": "npm run pub && tauri build",
+    "check": "node scripts/nsh.js check",
+    "test": "node scripts/nsh.js test",
+    "dev": "npm run build:help && node scripts/nsh.js run",
+    "dev:web": "npm run build:help && node scripts/nsh.js run --target web",
+    "build": "npm run build:help && node scripts/nsh.js build --release && node scripts/nsh.js package --target windows -o .nsh/out/windows",
+    "build:web": "npm run build:help && node scripts/nsh.js build --release && node scripts/nsh.js package --target web -o .nsh/out/web",
     "build:help": "node scripts/build-help.js",
     "build:firmware": "sh esp32c3-sketch/_build.sh",
-    "pub": "npm run build:web -- docs"
+    "build:windows": "npm run build:help && node scripts/nsh.js build --release && node scripts/nsh.js package --target windows -o .nsh/out/windows",
+    "build:macos": "npm run build:help && node scripts/nsh.js build --release && node scripts/nsh.js package --target macos -o .nsh/out/macos",
+    "build:linux": "npm run build:help && node scripts/nsh.js build --release && node scripts/nsh.js package --target linux -o .nsh/out/linux"
   },
-  "devDependencies": {
-    "@tauri-apps/cli": "^2.13.0",
-    "electron": "^45.2.3",
-    "electron-builder": "^26.18.0",
-    "esbuild": "^0.25.0"
-  }
+  "devDependencies": {}
 }

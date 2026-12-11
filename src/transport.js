@@ -34,6 +34,59 @@
     };
   }
 
+  // 固件在蓝牙扫描详细日志里会直接打印 service data 的原始字节（0xff01 等 UUID
+  // 后面跟的是二进制，不是文本）。TextDecoder 默认把这些无效字节替换成 U+FFFD，
+  // 日志里就成了难看的「方框问号」。这里按行解码：合法 UTF-8（含中文）照常输出，
+  // 无效字节写成 \xNN，既可读又不丢信息；按行缓存也避免多字节字符被数据块切断。
+  function createSerialDecoder() {
+    const strict = new TextDecoder("utf-8", { fatal: true });
+    let pending = [];
+
+    function decodeLine(bytes) {
+      let out = "";
+      let i = 0;
+      while (i < bytes.length) {
+        const b = bytes[i];
+        if (b < 0x80) {
+          out += String.fromCharCode(b);
+          i += 1;
+          continue;
+        }
+        let len = 0;
+        if (b >= 0xc2 && b <= 0xdf) len = 2;
+        else if (b >= 0xe0 && b <= 0xef) len = 3;
+        else if (b >= 0xf0 && b <= 0xf4) len = 4;
+        if (len && i + len <= bytes.length) {
+          try {
+            out += strict.decode(new Uint8Array(bytes.slice(i, i + len)));
+            i += len;
+            continue;
+          } catch (_) {
+            // 不是完整合法的 UTF-8 序列，按下面的单字节转义处理
+          }
+        }
+        out += "\\x" + b.toString(16).padStart(2, "0");
+        i += 1;
+      }
+      return out;
+    }
+
+    return {
+      push(bytes) {
+        for (const b of bytes) pending.push(b);
+        const lines = [];
+        let nl;
+        while ((nl = pending.indexOf(0x0a)) >= 0) {
+          lines.push(decodeLine(pending.splice(0, nl + 1)));
+        }
+        return lines;
+      },
+      flush() {
+        return pending.length ? [decodeLine(pending.splice(0))] : [];
+      },
+    };
+  }
+
   // ---------------- Web Serial ----------------
 
   function createWebSerialTransport() {
@@ -48,7 +101,7 @@
     let port = null;
     let reader = null;
     let closing = false;
-    let decoder = null;
+    let serialDecoder = null;
     let writeChain = Promise.resolve();
 
     // 用 DEVICE.VENDORS 匹配 VID 生成标签；未收录的 VID 仍按通用串口显示
@@ -75,14 +128,16 @@
       bus.emit("close");
     }
 
-    // 持续读：数据块可能在任何位置被切开，交给 core 的分行器去拼
+    // 持续读：按原始字节缓存，遇 \n 才解码成一行，避免多字节字符被数据块切断。
     async function readLoop(p) {
       while (port === p && p.readable) {
         reader = p.readable.getReader();
         try {
           const { value, done } = await reader.read();
           if (done) break;
-          if (value) bus.emit("data", decoder.decode(value, { stream: true }));
+          if (value) {
+            for (const line of serialDecoder.push(value)) bus.emit("data", line);
+          }
         } catch (e) {
           if (!closing) bus.emit("error", e.message || String(e));
           break;
@@ -90,6 +145,8 @@
           reader.releaseLock();
         }
       }
+      // 收尾：设备可能发来一行没有以 \n 结尾的文本
+      for (const line of serialDecoder.flush()) bus.emit("data", line);
     }
 
     return {
@@ -133,7 +190,7 @@
 
         port = p;
         closing = false;
-        decoder = new TextDecoder();
+        serialDecoder = createSerialDecoder();
         p.addEventListener("disconnect", onDisconnect);
         // 尽量避免主机侧 DTR/RTS 抖动影响芯片
         try {
