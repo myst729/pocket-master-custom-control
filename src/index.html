@@ -79,14 +79,14 @@
     <!-- 日志区：默认隐藏，由右上角「日志」按钮切换；详细日志开关在运行时控制固件 -->
     <section id="logCard" class="card log-card" hidden>
       <div class="row">
-        <h2>日志</h2>
+        <h2 id="logTitle">日志</h2>
         <span class="spacer"></span>
         <button id="verboseBtn" class="ghost" title="显示/隐藏蓝牙扫描详细日志" disabled>详细日志：关</button>
         <button id="clearLogBtn" class="ghost" title="清空日志">清空</button>
       </div>
       <pre id="log"></pre>
-      <!-- 命令框：14 条协议命令均可在此发送，回车执行，↑↓ 翻历史 -->
-      <form id="cmdForm" class="cmd-bar" autocomplete="off">
+      <!-- 命令框：默认隐藏，2 秒内连点上方「日志」标题五次才显形；14 条协议命令均可发送，回车执行，↑↓ 翻历史 -->
+      <form id="cmdForm" class="cmd-bar" autocomplete="off" hidden>
         <input id="cmdInput" type="text" spellcheck="false" />
         <button id="cmdSendBtn" class="ghost" type="submit">发送</button>
       </form>

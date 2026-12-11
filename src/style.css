@@ -67,6 +67,7 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  user-select: none;
 }
 
 /* 保证 hidden 属性不被后面的 display 规则覆盖 */
@@ -538,10 +539,6 @@ tbody tr:hover {
   background: var(--header-bg);
 }
 
-tr:last-child td {
-  border-bottom: none;
-}
-
 .col-key {
   width: 150px;
 }
@@ -686,6 +683,11 @@ tr.changed td:first-child {
   white-space: pre-wrap;
   word-break: break-all;
   overflow: auto;
+}
+
+.log-card pre,
+.log-card pre * {
+  user-select: text !important;
 }
 
 /* 协议收发 */
@@ -868,6 +870,11 @@ button.help-close {
   color: var(--help-text);
   font-size: 13px;
   line-height: 1.7;
+}
+
+.help-body,
+.help-body * {
+  user-select: text !important;
 }
 
 .help-body h1 {

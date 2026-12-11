@@ -38,6 +38,7 @@ const el = {
   keyMapTpl: document.getElementById("keyMapTpl"),
   log: document.getElementById("log"),
   logCard: document.getElementById("logCard"),
+  logTitle: document.getElementById("logTitle"),
   logBtn: document.getElementById("logBtn"),
   clearLogBtn: document.getElementById("clearLogBtn"),
   cmdForm: document.getElementById("cmdForm"),
@@ -242,17 +243,15 @@ function parseCommand(raw) {
   throw new Error("附加参数只支持 on/off 或 JSON 对象");
 }
 
-// 界面命令工具的总开关：只在上位机内存里，绝不发给 ESP32-C3。
-// 必须先在命令框输入 debug 才能使用；DevTools 直接调 __pocketDebug.send() 不受此限制。
-let debugEnabled = false;
-
+// 命令框默认隐藏，2 秒内连点日志标题五次才显形（见底部 logTitle 监听）。
+// 显形后即可发命令；DevTools 调 __pocketDebug.send() 始终可用。
 async function sendCommand() {
   const raw = el.cmdInput.value;
   let args;
   try {
     args = parseCommand(raw);
   } catch (err) {
-    log(debugEnabled ? `命令格式错误：${err.message}` : "无效指令", "err");
+    log(`命令格式错误：${err.message}`, "err");
     return;
   }
 
@@ -263,19 +262,6 @@ async function sendCommand() {
   }
   cmdHistoryIndex = cmdHistory.length;
   el.cmdInput.value = "";
-
-  const cmd = typeof args[0] === "string" ? args[0] : args[0]?.cmd;
-  if (cmd === "debug") {
-    const extra = args.length > 1 ? args[1] : null;
-    debugEnabled =
-      extra && typeof extra.on === "boolean" ? extra.on : !debugEnabled;
-    log(debugEnabled ? "命令工具已开启" : "命令工具已关闭", "info");
-    return;
-  }
-  if (!debugEnabled) {
-    log("无效指令", "err");
-    return;
-  }
 
   el.cmdSendBtn.disabled = true;
   try {
@@ -1269,6 +1255,20 @@ el.clearLogBtn.addEventListener("click", () => {
   el.log.replaceChildren();
 });
 el.verboseBtn.addEventListener("click", doSetVerbose);
+// 命令框是隐藏的高级入口：2 秒内连点日志标题五次才显形，避免普通用户误触。
+// 只在显形前计数；显形后标题恢复普通标题行为，不再隐藏。
+const LOG_TITLE_CLICK_WINDOW_MS = 2000;
+let logTitleClicks = [];
+el.logTitle.addEventListener("click", () => {
+  if (!el.cmdForm.hidden) return;
+  const now = Date.now();
+  logTitleClicks = logTitleClicks.filter((t) => now - t < LOG_TITLE_CLICK_WINDOW_MS);
+  logTitleClicks.push(now);
+  if (logTitleClicks.length >= 5) {
+    el.cmdForm.hidden = false;
+    log("命令工具已开启", "info");
+  }
+});
 el.cmdForm.addEventListener("submit", (e) => {
   e.preventDefault();
   sendCommand();
